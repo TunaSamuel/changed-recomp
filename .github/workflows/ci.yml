@@ -1,0 +1,111 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    env:
+      CXXFLAGS: -std=c++17 -O2 -Wall -Wextra -Werror -Wno-unused-parameter
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install SDL2
+        run: sudo apt-get update && sudo apt-get install -y libsdl2-dev
+      - name: Build
+        working-directory: cpp
+        run: make all
+      - name: Data check
+        working-directory: cpp
+        run: make check
+      - name: Golden trace tests
+        working-directory: cpp
+        run: make test
+      - name: Window smoke test
+        working-directory: cpp
+        env:
+          SDL_VIDEODRIVER: dummy
+        run: |
+          # The synthetic fixture has an open map 9 start, so both scripted
+          # steps finish in 20 frames without any real game data.
+          ./build/changed --data tests/fixture --map 9 --x 4 --y 10 --keys dd --frames 20 \
+            --screenshot /tmp/frame.png --config /tmp/changed-ci.ini | tee /tmp/client.log
+          test -s /tmp/frame.png
+          grep -q "player: map 9 (6,10)" /tmp/client.log
+          # The dummy display is 1024x768, too small for the 2x window, so a
+          # first run with no saved setting must start fullscreen.
+          grep -q "window: .*fullscreen" /tmp/client.log
+      - name: Diagnostics smoke test
+        working-directory: cpp
+        env:
+          SDL_VIDEODRIVER: dummy
+          SDL_AUDIODRIVER: dummy
+        run: |
+          ./build/changed --diagnose --data tests/fixture --config /tmp/changed-ci.ini | tee /tmp/diagnose.log
+          grep -q "^data: .*tests/fixture$" /tmp/diagnose.log
+          grep -q "^assets: " /tmp/diagnose.log
+          grep -q "^font: " /tmp/diagnose.log
+          grep -q "^game: loaded" /tmp/diagnose.log
+          grep -q "^saves: " /tmp/diagnose.log
+          grep -q "^audio: .*driver dummy" /tmp/diagnose.log
+          grep -q "^video: driver dummy" /tmp/diagnose.log
+          grep -qE "^controllers: [0-9]+" /tmp/diagnose.log
+      - name: Audio and crash log smoke test
+        working-directory: cpp
+        env:
+          SDL_VIDEODRIVER: dummy
+          SDL_AUDIODRIVER: dummy
+        run: |
+          if [ ! -f ../System.rvdata ]; then
+            echo "skipped: no game data in this repository"
+            exit 0
+          fi
+          SDL_AUDIODRIVER=disk SDL_DISKAUDIOFILE=/tmp/changed-ci-tone.raw \
+            ./build/changed --data .. --frames 60 --audio-test \
+            --config /tmp/changed-ci.ini | tee /tmp/audio.log
+          grep -q "wav test: generated 2.00 s tone" /tmp/audio.log
+          grep -qE "audio: mixed [1-9][0-9]* frames" /tmp/audio.log
+          # The disk driver writes raw 16-bit stereo PCM. A tone that is cut
+          # off at once, or never mixed, leaves only zero samples.
+          test -s /tmp/changed-ci-tone.raw
+          test "$(tr -d '\000' < /tmp/changed-ci-tone.raw | wc -c)" -gt 1000
+          set +e
+          ./build/changed --data .. --crash-test --config /tmp/changed-ci.ini
+          crash_status=$?
+          ./build/changed --data .. --assert-test --config /tmp/changed-ci.ini
+          assert_status=$?
+          set -e
+          test $crash_status -ne 0
+          test $assert_status -ne 0
+          test -s /tmp/crash.log
+          grep -q "assertion failed" /tmp/crash.log
+          grep -q "SIGSEGV" /tmp/crash.log
+
+  sanitizers:
+    runs-on: ubuntu-latest
+    env:
+      CXXFLAGS: -std=c++17 -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer -Wall -Wextra -Werror -Wno-unused-parameter
+      UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
+      ASAN_OPTIONS: detect_leaks=1
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install SDL2
+        run: sudo apt-get update && sudo apt-get install -y libsdl2-dev
+      - name: Build and synthetic tests with memory checks
+        working-directory: cpp
+        run: make test
+      - name: Window and diagnostics smoke test with memory checks
+        working-directory: cpp
+        env:
+          SDL_VIDEODRIVER: dummy
+          SDL_AUDIODRIVER: dummy
+          ASAN_OPTIONS: detect_leaks=0
+        run: |
+          ./build/changed --data tests/fixture --map 9 --x 4 --y 10 --keys dd --frames 20 \
+            --screenshot /tmp/frame-san.png --config /tmp/changed-san.ini | tee /tmp/client-san.log
+          test -s /tmp/frame-san.png
+          grep -q "player: map 9 (6,10)" /tmp/client-san.log
+          grep -q "window: .*fullscreen" /tmp/client-san.log
+          ./build/changed --diagnose --data tests/fixture --config /tmp/changed-san.ini | tee /tmp/diag-san.log
+          grep -q "video: driver dummy" /tmp/diag-san.log

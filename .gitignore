@@ -1,0 +1,29 @@
+# Game copy and files extracted from it (not our work; never publish).
+/Graphics/
+/Animations/
+/Audio/
+/Data/
+/Saves/
+/decompiled/
+/sdl2-mingw.zip
+/*.rvdata
+/*.rb
+/*.yaml
+/*.dll
+/Game.exe
+/Game.ini
+/Game.rvproj
+/gg13_cache.log
+/Unifont.ttf
+
+# Build output.
+cpp/build/
+
+# Local output from the client and the parity tool.
+/report-*.txt
+/screenshot-*.png
+/parity_report/
+
+# Release packages are built by the workflows or cpp/scripts/build-release-*.sh.
+/dist/
+/cpp/release/

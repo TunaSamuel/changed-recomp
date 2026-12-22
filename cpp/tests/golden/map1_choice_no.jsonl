@@ -1,0 +1,67 @@
+{"type":"map","frame":0,"map":2,"name":"一号室","width":17,"height":27}
+{"type":"map","frame":0,"map":1,"name":"大仓库","width":41,"height":15}
+{"type":"state","phase":"start","frame":0,"map":1,"x":7,"y":7,"dir":2,"steps":0,"gold":0,"party":[1],"switches":[],"variables":[],"self_switches":[]}
+{"type":"cmd","frame":1,"map":1,"event":61,"depth":0,"code":222,"indent":0,"params":[]}
+{"type":"cmd","frame":31,"map":1,"event":61,"depth":0,"code":230,"indent":0,"params":[50]}
+{"type":"cmd","frame":81,"map":1,"event":61,"depth":0,"code":250,"indent":0,"params":[{"__class":"RPG::SE","@name":"Paralyze1","@pitch":100,"@volume":80}]}
+{"type":"cmd","frame":81,"map":1,"event":61,"depth":0,"code":223,"indent":0,"params":[{"__Tone":[0,0,0,0]},1,false]}
+{"type":"cmd","frame":81,"map":1,"event":61,"depth":0,"code":230,"indent":0,"params":[10]}
+{"type":"cmd","frame":91,"map":1,"event":61,"depth":0,"code":223,"indent":0,"params":[{"__Tone":[-150,-150,-150,0]},1,false]}
+{"type":"cmd","frame":91,"map":1,"event":61,"depth":0,"code":230,"indent":0,"params":[10]}
+{"type":"cmd","frame":101,"map":1,"event":61,"depth":0,"code":223,"indent":0,"params":[{"__Tone":[0,0,0,0]},1,false]}
+{"type":"cmd","frame":101,"map":1,"event":61,"depth":0,"code":230,"indent":0,"params":[10]}
+{"type":"cmd","frame":111,"map":1,"event":61,"depth":0,"code":223,"indent":0,"params":[{"__Tone":[-150,-150,-150,0]},1,false]}
+{"type":"cmd","frame":111,"map":1,"event":61,"depth":0,"code":230,"indent":0,"params":[50]}
+{"type":"cmd","frame":161,"map":1,"event":61,"depth":0,"code":250,"indent":0,"params":[{"__class":"RPG::SE","@name":"Paralyze1","@pitch":100,"@volume":80}]}
+{"type":"cmd","frame":161,"map":1,"event":61,"depth":0,"code":223,"indent":0,"params":[{"__Tone":[0,0,0,0]},10,false]}
+{"type":"cmd","frame":161,"map":1,"event":61,"depth":0,"code":230,"indent":0,"params":[50]}
+{"type":"cmd","frame":211,"map":1,"event":61,"depth":0,"code":205,"indent":0,"params":[-1,{"__class":"RPG::MoveRoute","@wait":true,"@skippable":false,"@repeat":false,"@list":[{"__class":"RPG::MoveCommand","@code":1,"@parameters":[]},{"__class":"RPG::MoveCommand","@code":15,"@parameters":[50]},{"__class":"RPG::MoveCommand","@code":17,"@parameters":[]},{"__class":"RPG::MoveCommand","@code":15,"@parameters":[50]},{"__class":"RPG::MoveCommand","@code":18,"@parameters":[]},{"__class":"RPG::MoveCommand","@code":15,"@parameters":[50]},{"__class":"RPG::MoveCommand","@code":16,"@parameters":[]},{"__class":"RPG::MoveCommand","@code":15,"@parameters":[50]},{"__class":"RPG::MoveCommand","@code":0,"@parameters":[]}]}]}
+{"type":"cmd","frame":430,"map":1,"event":61,"depth":0,"code":505,"indent":0,"params":[{"@code":1,"@parameters":[]}]}
+{"type":"cmd","frame":430,"map":1,"event":61,"depth":0,"code":505,"indent":0,"params":[{"@code":15,"@parameters":[50]}]}
+{"type":"cmd","frame":430,"map":1,"event":61,"depth":0,"code":505,"indent":0,"params":[{"@code":17,"@parameters":[]}]}
+{"type":"cmd","frame":430,"map":1,"event":61,"depth":0,"code":505,"indent":0,"params":[{"@code":15,"@parameters":[50]}]}
+{"type":"cmd","frame":430,"map":1,"event":61,"depth":0,"code":505,"indent":0,"params":[{"@code":18,"@parameters":[]}]}
+{"type":"cmd","frame":430,"map":1,"event":61,"depth":0,"code":505,"indent":0,"params":[{"@code":15,"@parameters":[50]}]}
+{"type":"cmd","frame":430,"map":1,"event":61,"depth":0,"code":505,"indent":0,"params":[{"@code":16,"@parameters":[]}]}
+{"type":"cmd","frame":430,"map":1,"event":61,"depth":0,"code":505,"indent":0,"params":[{"@code":15,"@parameters":[50]}]}
+{"type":"cmd","frame":430,"map":1,"event":61,"depth":0,"code":213,"indent":0,"params":[-1,2]}
+{"type":"cmd","frame":430,"map":1,"event":61,"depth":0,"code":230,"indent":0,"params":[50]}
+{"type":"cmd","frame":480,"map":1,"event":61,"depth":0,"code":101,"indent":0,"params":["",0,0,2]}
+{"type":"text","frame":480,"map":1,"text":"What greets you is a huge mess."}
+{"type":"text","frame":480,"map":1,"text":"Looks like this place has long been abandoned."}
+{"type":"cmd","frame":480,"map":1,"event":61,"depth":0,"code":101,"indent":0,"params":["",0,0,2]}
+{"type":"text","frame":480,"map":1,"text":"Where are your kidnappers?"}
+{"type":"text","frame":480,"map":1,"text":"Looking around, there seems to be no sign"}
+{"type":"text","frame":480,"map":1,"text":"of anyone living here."}
+{"type":"cmd","frame":480,"map":1,"event":61,"depth":0,"code":101,"indent":0,"params":["",0,0,2]}
+{"type":"text","frame":480,"map":1,"text":"A shudder runs down your spine."}
+{"type":"text","frame":480,"map":1,"text":"Something tells you..."}
+{"type":"text","frame":480,"map":1,"text":"...Your adventure may have only just begun."}
+{"type":"cmd","frame":480,"map":1,"event":61,"depth":0,"code":230,"indent":0,"params":[50]}
+{"type":"cmd","frame":530,"map":1,"event":61,"depth":0,"code":101,"indent":0,"params":["",0,0,2]}
+{"type":"text","frame":530,"map":1,"text":"Or maybe you're just naked. And cold."}
+{"type":"cmd","frame":530,"map":1,"event":61,"depth":0,"code":205,"indent":0,"params":[-1,{"__class":"RPG::MoveRoute","@wait":true,"@skippable":false,"@repeat":false,"@list":[{"__class":"RPG::MoveCommand","@code":15,"@parameters":[50]},{"__class":"RPG::MoveCommand","@code":18,"@parameters":[]},{"__class":"RPG::MoveCommand","@code":15,"@parameters":[50]},{"__class":"RPG::MoveCommand","@code":0,"@parameters":[]}]}]}
+{"type":"cmd","frame":631,"map":1,"event":61,"depth":0,"code":505,"indent":0,"params":[{"@code":15,"@parameters":[50]}]}
+{"type":"cmd","frame":631,"map":1,"event":61,"depth":0,"code":505,"indent":0,"params":[{"@code":18,"@parameters":[]}]}
+{"type":"cmd","frame":631,"map":1,"event":61,"depth":0,"code":505,"indent":0,"params":[{"@code":15,"@parameters":[50]}]}
+{"type":"cmd","frame":631,"map":1,"event":61,"depth":0,"code":204,"indent":0,"params":[6,15,4]}
+{"type":"cmd","frame":631,"map":1,"event":61,"depth":0,"code":230,"indent":0,"params":[300]}
+{"type":"cmd","frame":931,"map":1,"event":61,"depth":0,"code":231,"indent":0,"params":[1,"787",1,0,264,112,150,150,0,0]}
+{"type":"cmd","frame":931,"map":1,"event":61,"depth":0,"code":232,"indent":0,"params":[1,null,1,0,264,112,100,100,150,0,50,true]}
+{"type":"cmd","frame":981,"map":1,"event":61,"depth":0,"code":230,"indent":0,"params":[50]}
+{"type":"cmd","frame":1031,"map":1,"event":61,"depth":0,"code":101,"indent":0,"params":["",0,0,2]}
+{"type":"text","frame":1031,"map":1,"text":"A strange, red machine not far ahead catches your eye."}
+{"type":"text","frame":1031,"map":1,"text":"Perhaps you can start by investigating that first."}
+{"type":"cmd","frame":1031,"map":1,"event":61,"depth":0,"code":230,"indent":0,"params":[50]}
+{"type":"cmd","frame":1081,"map":1,"event":61,"depth":0,"code":232,"indent":0,"params":[1,null,1,0,264,112,150,150,0,0,50,true]}
+{"type":"cmd","frame":1131,"map":1,"event":61,"depth":0,"code":204,"indent":0,"params":[4,15,5]}
+{"type":"cmd","frame":1131,"map":1,"event":61,"depth":0,"code":230,"indent":0,"params":[100]}
+{"type":"cmd","frame":1231,"map":1,"event":61,"depth":0,"code":123,"indent":0,"params":["A",0]}
+{"type":"cmd","frame":1265,"map":1,"event":99,"depth":0,"code":101,"indent":0,"params":["",0,0,2]}
+{"type":"text","frame":1265,"map":1,"text":"Tidy up this pile of newspapers?"}
+{"type":"choice","frame":1265,"map":1,"options":["Yes","No"],"answer":1}
+{"type":"cmd","frame":1265,"map":1,"event":99,"depth":0,"code":402,"indent":0,"params":[0,"Yes"]}
+{"type":"cmd","frame":1265,"map":1,"event":99,"depth":0,"code":402,"indent":0,"params":[1,"No"]}
+{"type":"cmd","frame":1265,"map":1,"event":99,"depth":0,"code":0,"indent":1,"params":[]}
+{"type":"cmd","frame":1265,"map":1,"event":99,"depth":0,"code":404,"indent":0,"params":[]}
+{"type":"state","phase":"end","frame":1265,"map":1,"x":7,"y":8,"dir":2,"steps":3,"gold":0,"party":[1],"switches":[],"variables":[],"self_switches":["1/61/A"]}

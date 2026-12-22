@@ -1,0 +1,133 @@
+name: Issue report
+description: Report a bug, request a feature, or flag a documentation problem.
+title: ""
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to report an issue. Clear reports help keep
+        the port close to the original game.
+
+        **Do not upload game files, original graphics, audio or other assets.**
+        A save file, a screenshot, an F8 bug report or a short recording is
+        usually enough.
+
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What kind of issue is this?
+      options:
+        - Bug in Whiteout
+        - Feature request
+        - Documentation problem
+        - Other
+    validations:
+      required: true
+
+  - type: dropdown
+    id: original-game
+    attributes:
+      label: Does it also happen in the original game?
+      description: |
+        If this is a bug, please check whether the original Changed-special
+        does the same thing. Choose "Not applicable" for a feature request or
+        a documentation issue.
+      options:
+        - "No - it only happens in Whiteout"
+        - "Yes - it also happens in the original game"
+        - "Not sure / I did not check"
+        - "Not applicable (feature request or documentation)"
+    validations:
+      required: true
+
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: Describe the bug, the missing feature or the documentation problem.
+      placeholder: Tell us what you saw and where you were in the game.
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect?
+      description: What should have happened instead?
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: For bugs, list the steps that trigger the problem. Include the map or save slot if you can.
+      placeholder: |
+        1. Load Save...
+        2. Go to...
+        3. Press...
+        4. The bug happens here.
+    validations:
+      required: true
+
+  - type: dropdown
+    id: version
+    attributes:
+      label: Whiteout version
+      options:
+        - Latest release - Windows x64
+        - Latest release - Linux x64
+        - Built from source (main)
+        - Older release
+        - Not sure
+    validations:
+      required: true
+
+  - type: input
+    id: version-detail
+    attributes:
+      label: Release tag or commit (if known)
+      placeholder: "For example: v0.1.0 or 65dbbb5"
+
+  - type: input
+    id: system
+    attributes:
+      label: Operating system and input
+      description: Include the Windows or Linux version, Steam Deck or desktop, and keyboard or controller.
+      placeholder: "For example: Windows 11, keyboard; or Steam Deck, Game Mode, controller"
+    validations:
+      required: true
+
+  - type: textarea
+    id: game-copy
+    attributes:
+      label: Your game copy
+      description: Where did you get Changed-special, which language is it, and did it recently update? Do not upload the game itself.
+      placeholder: "For example: Steam, English, unchanged since 2024"
+
+  - type: textarea
+    id: attachments
+    attributes:
+      label: Reports, screenshots, recordings and logs
+      description: |
+        Attach anything useful here:
+        - Press F8 in game to write `report-N.txt` in the current folder.
+        - Run `changed --diagnose` and paste or attach the output.
+        - Press F12 for a screenshot.
+        - Use `--record FILE` for a replayable bug, and attach the file.
+        - Paste any error text from the terminal.
+        Remove personal paths if you need to. Never attach game files or original assets.
+    validations:
+      required: false
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before sending
+      options:
+        - label: I searched the existing issues and did not find the same problem.
+          required: true
+        - label: I can run Whiteout with my own legitimate copy of the game (or this is a documentation issue).
+          required: true
+        - label: My attachments contain no game files, original assets or other copyrighted material.
+          required: true

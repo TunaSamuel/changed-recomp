@@ -1,0 +1,141 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  test:
+    name: Build and test (Linux)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install SDL2
+        run: sudo apt-get update && sudo apt-get install -y libsdl2-dev
+      - name: Build and run tests
+        working-directory: cpp
+        env:
+          CXXFLAGS: -std=c++17 -O2 -Wall -Wextra -Werror -Wno-unused-parameter
+        run: |
+          make all
+          make check
+          make test
+
+  linux:
+    name: Build Linux x64 package
+    runs-on: ubuntu-24.04
+    env:
+      WHITEOUT_DEPS_DIR: ${{ github.workspace }}/.cache/whiteout-deps
+    steps:
+      - uses: actions/checkout@v4
+      - name: Cache build downloads
+        uses: actions/cache@v4
+        with:
+          path: ${{ github.workspace }}/.cache/whiteout-deps
+          key: whiteout-deps-linux-${{ hashFiles('cpp/scripts/build-release-linux.sh') }}
+      - name: Update package index
+        run: sudo apt-get update
+      - name: Build Linux package
+        run: bash cpp/scripts/build-release-linux.sh dist
+      - name: Upload Linux package
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-package
+          path: dist/changed-native-linux-x64.zip
+          if-no-files-found: error
+
+  windows:
+    name: Build Windows x64 package
+    runs-on: ubuntu-24.04
+    env:
+      WHITEOUT_DEPS_DIR: ${{ github.workspace }}/.cache/whiteout-deps
+    steps:
+      - uses: actions/checkout@v4
+      - name: Cache build downloads
+        uses: actions/cache@v4
+        with:
+          path: ${{ github.workspace }}/.cache/whiteout-deps
+          key: whiteout-deps-windows-${{ hashFiles('cpp/scripts/build-release-windows.sh') }}
+      - name: Build Windows package
+        run: bash cpp/scripts/build-release-windows.sh dist
+      - name: Upload Windows package
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-package
+          path: dist/changed-native-windows-x64.zip
+          if-no-files-found: error
+
+  release:
+    name: Create GitHub Release
+    needs: [test, linux, windows]
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download packages
+        uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Write checksums
+        run: |
+          cd dist
+          sha256sum changed-native-linux-x64.zip changed-native-windows-x64.zip > SHA256SUMS.txt
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          extra=()
+          case "$TAG" in
+            *-*) extra+=(--prerelease) ;;
+          esac
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" \
+              dist/changed-native-linux-x64.zip \
+              dist/changed-native-windows-x64.zip \
+              dist/SHA256SUMS.txt \
+              --repo "$GITHUB_REPOSITORY" \
+              --clobber
+          else
+            gh release create "$TAG" \
+              dist/changed-native-linux-x64.zip \
+              dist/changed-native-windows-x64.zip \
+              dist/SHA256SUMS.txt \
+              --repo "$GITHUB_REPOSITORY" \
+              --title "Whiteout $TAG" \
+              --generate-notes \
+              --verify-tag \
+              "${extra[@]}"
+          fi
+      - name: Update release notes SHA-256 table
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" \
+            --json body --jq .body > "$RUNNER_TEMP/release-notes.md"
+          python3 cpp/scripts/release-notes-checksums.py update \
+            "$RUNNER_TEMP/release-notes.md" dist/SHA256SUMS.txt \
+            > "$RUNNER_TEMP/release-notes-updated.md"
+          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" \
+            --notes-file "$RUNNER_TEMP/release-notes-updated.md"
+      - name: Verify release notes SHA-256 table and assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" \
+            --json body --jq .body > "$RUNNER_TEMP/release-notes-live.md"
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" \
+            > "$RUNNER_TEMP/release.json"
+          python3 cpp/scripts/release-notes-checksums.py check \
+            "$RUNNER_TEMP/release-notes-live.md" dist/SHA256SUMS.txt \
+            --release-json "$RUNNER_TEMP/release.json"

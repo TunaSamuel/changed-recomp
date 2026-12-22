@@ -1,0 +1,24 @@
+name: Windows CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    name: Build Windows x64
+    runs-on: ubuntu-24.04
+    env:
+      WHITEOUT_DEPS_DIR: ${{ github.workspace }}/.cache/whiteout-deps
+    steps:
+      - uses: actions/checkout@v4
+      - name: Cache build downloads
+        uses: actions/cache@v4
+        with:
+          path: ${{ github.workspace }}/.cache/whiteout-deps
+          key: whiteout-deps-windows-${{ hashFiles('cpp/scripts/build-release-windows.sh') }}
+      - name: Build Windows package
+        run: bash cpp/scripts/build-release-windows.sh dist
