@@ -28,6 +28,7 @@ CLIENT_OBJ := $(patsubst src/%.cpp,$(BUILD)/%.o,$(CLIENT_SRC))
 
 TOOLS := $(BUILD)/rvdata2json $(BUILD)/extract_scripts $(BUILD)/rmvx $(BUILD)/parity
 SAVE_TESTS := $(BUILD)/save_tests
+GAME_TESTS := $(BUILD)/game_tests
 PLAYTEST_TESTS := $(BUILD)/playtest_tests
 DASH_TESTS := $(BUILD)/dash_tests
 INPUT_TESTS := $(BUILD)/input_tests
@@ -75,6 +76,10 @@ $(SAVE_TESTS): tests/save_tests.cpp $(LIB_OBJ) $(BUILD)/tools/translation.o
 	@mkdir -p $(dir $@)
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $< $(LIB_OBJ) $(BUILD)/tools/translation.o -o $@
 
+$(GAME_TESTS): tests/game_tests.cpp $(LIB_OBJ)
+	@mkdir -p $(dir $@)
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $< $(LIB_OBJ) -o $@
+
 $(PLAYTEST_TESTS): tests/playtest_tests.cpp $(BUILD)/app/playtest.o $(LIB_OBJ)
 	@mkdir -p $(dir $@)
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) tests/playtest_tests.cpp $(BUILD)/app/playtest.o $(LIB_OBJ) -o $@
@@ -104,8 +109,9 @@ check: all
 		echo "check: skipped (no game data; set RMVX_GAME_DIR to your own copy)"; \
 	fi
 
-test: all $(SAVE_TESTS) $(PLAYTEST_TESTS) $(DASH_TESTS) $(SDL_TESTS)
+test: all $(SAVE_TESTS) $(GAME_TESTS) $(PLAYTEST_TESTS) $(DASH_TESTS) $(SDL_TESTS)
 	./$(SAVE_TESTS) tests/fixture
+	./$(GAME_TESTS) tests/fixture
 	./$(PLAYTEST_TESTS) tests/fixture
 	./$(DASH_TESTS) tests/fixture
 	@if [ -n "$(SDL_TESTS)" ]; then \

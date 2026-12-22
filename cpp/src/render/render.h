@@ -132,6 +132,8 @@ private:
                         const SDL_Color &color);
     int textWidth(const std::string &utf8) const;
     int textWidthScaled(const std::string &utf8, float scale) const;
+    // Cached rounded advance of one codepoint at a font scale.
+    int glyphAdvance(int codepoint, float scale) const;
     SDL_Color textColor(int index);
 
     SDL_Renderer *sdl_ = nullptr;
@@ -195,6 +197,7 @@ private:
     float smallAscent_ = 9.0f;
     bool smallReady_ = false;
     std::map<int, Glyph> smallGlyphs_;
+    mutable std::map<std::pair<int, int>, int> advanceCache_;   // (codepoint, scale) -> width
     float bigScale_ = 1.0f;
     float bigAscent_ = 0.0f;
     bool bigReady_ = false;

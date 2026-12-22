@@ -66,11 +66,15 @@ static void printInfo(game::Game &g) {
     int events = 0, commands = 0;
     for (auto &kv : db.mapInfos) {
         const rpg::MapData *m = db.map(kv.first);
-        if (!m) continue;
+        if (!m) {
+            db.releaseMapsExcept(0);
+            continue;
+        }
         for (auto &e : m->events) {
             ++events;
             for (auto &p : e.second.pages) commands += static_cast<int>(p.list.size());
         }
+        db.releaseMapsExcept(0);
     }
     std::printf("map events: %d  event commands: %d\n", events, commands);
     std::printf("party:");
@@ -145,7 +149,10 @@ static std::vector<AssetRef> collectAssetRefs(game::Game &g) {
 
     for (auto &kv : g.db.mapInfos) {
         const rpg::MapData *m = g.db.map(kv.first);
-        if (!m) continue;
+        if (!m) {
+            g.db.releaseMapsExcept(0);
+            continue;
+        }
         if (!m->parallaxName.empty()) graphic("Parallaxes", m->parallaxName);
         if (m->autoplayBgm) sound("BGM", m->bgm.name);
         if (m->autoplayBgs) sound("BGS", m->bgs.name);
@@ -155,6 +162,7 @@ static std::vector<AssetRef> collectAssetRefs(game::Game &g) {
                 commands(page.list);
             }
         }
+        g.db.releaseMapsExcept(0);
     }
     for (size_t i = 1; i < g.db.commonEvents.size(); ++i)
         commands(g.db.commonEvents[i].list);

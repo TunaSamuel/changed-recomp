@@ -62,6 +62,33 @@ bool writeBytes(const std::string &path, const std::string &data) {
     return static_cast<bool>(out);
 }
 
+std::string makeWav(int frames) {
+    const uint32_t dataBytes = static_cast<uint32_t>(frames) * 2;
+    std::string wav(44 + dataBytes, '\0');
+    auto put16 = [&](size_t off, uint16_t value) {
+        wav[off] = static_cast<char>(value & 0xff);
+        wav[off + 1] = static_cast<char>((value >> 8) & 0xff);
+    };
+    auto put32 = [&](size_t off, uint32_t value) {
+        for (int k = 0; k < 4; ++k) wav[off + k] = static_cast<char>((value >> (8 * k)) & 0xff);
+    };
+    wav.replace(0, 4, "RIFF");
+    put32(4, 36 + dataBytes);
+    wav.replace(8, 4, "WAVE");
+    wav.replace(12, 4, "fmt ");
+    put32(16, 16);
+    put16(20, 1);        // PCM
+    put16(22, 1);        // mono
+    put32(24, 22050);
+    put32(28, 44100);
+    put16(32, 2);
+    put16(34, 16);
+    wav.replace(36, 4, "data");
+    put32(40, dataBytes);
+    for (int i = 0; i < frames; ++i) put16(44 + static_cast<size_t>(i) * 2, static_cast<uint16_t>(1000 * (i + 1)));
+    return wav;
+}
+
 bool hasTempFile(const fs::path &dir) {
     if (!fs::is_directory(dir)) return false;
     for (const fs::directory_entry &entry : fs::recursive_directory_iterator(dir)) {
@@ -786,6 +813,113 @@ void testSaveInfoCache(const std::string &fixture, const fs::path &tmp) {
     if (g_failures == before) std::cout << "ok   save info cache\n";
 }
 
+void testSaveCountCache(const std::string &fixture, const fs::path &tmp) {
+    int before = g_failures;
+    std::string saveDir = (tmp / "count-cache").string();
+    std::string error;
+    game::Game g;
+    check(startGame(g, fixture, saveDir, error), "count cache: load fixture: " + error);
+    check(g.countSaves() == 0, "count cache: missing folder has zero saves");
+
+    std::error_code ec;
+    fs::create_directories(saveDir, ec);
+    check(g.countSaves() == 0, "count cache: new empty folder has zero saves");
+    check(g.saveGame(0, error), "count cache: save slot 1: " + error);
+    check(g.countSaves() == 1, "count cache: one save");
+    check(g.saveGame(4, error), "count cache: save slot 5: " + error);
+    check(g.countSaves() == 2 && g.countSaves() == 2, "count cache: cached count matches");
+
+    // External file changes update the folder time, so the cached count refreshes.
+    check(writeBytes(g.savePath(1), "external"), "count cache: add external save");
+    auto bump = [&]() {
+        std::error_code timeEc;
+        auto t = fs::last_write_time(saveDir, timeEc);
+        if (!timeEc) fs::last_write_time(saveDir, t + std::chrono::seconds(2), timeEc);
+    };
+    bump();
+    check(g.countSaves() == 3, "count cache: external save is counted");
+    fs::remove(g.savePath(1), ec);
+    bump();
+    check(g.countSaves() == 2, "count cache: external removal is counted");
+
+    // Internal copy, move and delete clear the cache themselves.
+    check(g.copySaveSlot(0, 2, false, error), "count cache: copy slot 1 to 3: " + error);
+    check(g.countSaves() == 3, "count cache: copy increments count");
+    check(g.copySaveSlot(2, 3, true, error), "count cache: move slot 3 to 4: " + error);
+    check(g.countSaves() == 3, "count cache: move keeps count");
+    check(g.deleteSaveSlot(3, error), "count cache: delete slot 4: " + error);
+    check(g.countSaves() == 2, "count cache: delete decrements count");
+    check(g.deleteSaveSlot(0, error), "count cache: delete slot 1: " + error);
+    check(g.deleteSaveSlot(4, error), "count cache: delete slot 5: " + error);
+    check(g.countSaves() == 0, "count cache: no saves remain");
+    if (g_failures == before) std::cout << "ok   save count cache\n";
+}
+
+void testAssetReload(const fs::path &tmp) {
+    int before = g_failures;
+    fs::path assets = tmp / "asset-reload";
+    std::error_code ec;
+    fs::create_directories(assets / "Graphics" / "System", ec);
+    fs::create_directories(assets / "Audio" / "SE", ec);
+    asset::Loader loader;
+    loader.setDirs(assets.string(), assets.string());
+
+    std::string error;
+    asset::Image image = makeImage(2, 3, 41);
+    check(asset::writePng((assets / "Graphics" / "System" / "Window.png").string(), image,
+                          error),
+          "asset reload: write PNG: " + error);
+    check(writeBytes((assets / "Audio" / "SE" / "Blip.wav").string(), makeWav(2)),
+          "asset reload: write WAV");
+
+    std::string imgError;
+    const asset::Image *first = loader.image("System", "Window", &imgError);
+    check(first && first->width == 2 && first->height == 3 && imgError.empty(),
+          "asset reload: first image load");
+    imgError.clear();
+    check(loader.image("System", "Window", &imgError) == first && imgError.empty(),
+          "asset reload: image cache hit has no error");
+    check(loader.imageErrors().empty(), "asset reload: image cache hit adds no error entry");
+    loader.forgetImage("System", "Window");
+    asset::Image replacement = makeImage(4, 1, 77);
+    check(asset::writePng((assets / "Graphics" / "System" / "Window.png").string(),
+                          replacement, error),
+          "asset reload: replace PNG: " + error);
+    imgError.clear();
+    const asset::Image *second = loader.image("System", "Window", &imgError);
+    check(second && second->width == 4 && second->height == 1 && imgError.empty(),
+          "asset reload: image loads again after forget");
+    check(loader.imageErrors().empty(), "asset reload: image reload adds no error entry");
+
+    std::string soundError;
+    std::shared_ptr<const asset::Sound> firstSound =
+        loader.soundShared("SE", "Blip", &soundError);
+    check(firstSound && firstSound->samples.size() == 2 && firstSound->channels == 1 &&
+              soundError.empty(),
+          "asset reload: first sound load");
+    std::weak_ptr<const asset::Sound> weakSound = firstSound;
+    soundError.clear();
+    std::shared_ptr<const asset::Sound> cachedSound =
+        loader.soundShared("SE", "Blip", &soundError);
+    check(cachedSound == firstSound && soundError.empty(),
+          "asset reload: sound cache hit has no error");
+    check(loader.soundErrors().empty(), "asset reload: sound cache hit adds no error entry");
+    cachedSound.reset();
+    loader.forgetSound("SE", "Blip");
+    check(!weakSound.expired(), "asset reload: forgotten sound stays alive while playing");
+    firstSound.reset();
+    check(weakSound.expired(), "asset reload: forgotten sound is freed after playback");
+    check(writeBytes((assets / "Audio" / "SE" / "Blip.wav").string(), makeWav(4)),
+          "asset reload: replace WAV");
+    soundError.clear();
+    const std::shared_ptr<const asset::Sound> reloadedSound =
+        loader.soundShared("SE", "Blip", &soundError);
+    check(reloadedSound && reloadedSound->samples.size() == 4 && soundError.empty(),
+          "asset reload: sound loads again after forget");
+    check(loader.soundErrors().empty(), "asset reload: sound reload adds no error entry");
+    if (g_failures == before) std::cout << "ok   asset reload\n";
+}
+
 void testAtomicSideFiles(const std::string &fixture, const fs::path &tmp) {
     int before = g_failures;
     std::string error;
@@ -1190,6 +1324,8 @@ int main(int argc, char **argv) {
     }
     testRoundTrip(fixture, tmp);
     testSaveInfoCache(fixture, tmp);
+    testSaveCountCache(fixture, tmp);
+    testAssetReload(tmp);
     testOriginalSaveThumbnails(fixture, tmp);
     testAudioState(fixture, tmp);
     testBackupsAndCorruption(fixture, tmp);

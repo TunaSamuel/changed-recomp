@@ -151,8 +151,16 @@ public:
     const CommonEvent *commonEvent(int id) const { return at(commonEvents, id); }
     const Animation *animation(int id) const { return at(animations, id); }
 
-    // Maps are loaded the first time they are used.
+    // Maps are loaded the first time they are used. releaseMapsExcept frees
+    // cached maps other than keepId so the game holds only the map it needs,
+    // like VX's Game_Map#setup replacing @map.
     const MapData *map(int id);
+    // True while a successfully loaded map is held in the cache.
+    bool isMapCached(int id) const {
+        auto it = mapLoaded_.find(id);
+        return it != mapLoaded_.end() && it->second;
+    }
+    void releaseMapsExcept(int keepId);
     std::string mapFileName(int id) const;
 
 private:

@@ -234,6 +234,7 @@ void Renderer::shutdown() {
         if (kv.second.texture) SDL_DestroyTexture(kv.second.texture);
     }
     smallGlyphs_.clear();
+    advanceCache_.clear();
     smallReady_ = false;
     bigReady_ = false;
     if (fontInfo_) {
@@ -1113,9 +1114,7 @@ void Renderer::drawTextScaled(int x, int topY, const std::string &utf8, const SD
         auto it = glyphs.find(cp);
         if (it == glyphs.end()) {
             Glyph glyph;
-            int adv = 0, lsb = 0;
-            stbtt_GetCodepointHMetrics(info, cp, &adv, &lsb);
-            glyph.advance = static_cast<int>(std::lround(adv * scale));
+            glyph.advance = glyphAdvance(cp, scale);
             int w = 0, h = 0, xoff = 0, yoff = 0;
             unsigned char *bitmap = stbtt_GetCodepointBitmap(info, 0, scale, cp, &w, &h,
                                                             &xoff, &yoff);
@@ -1157,16 +1156,27 @@ void Renderer::drawText(int x, int topY, const std::string &utf8, const SDL_Colo
     drawTextScaled(x, topY, utf8, color, fontScale_, ascent_, glyphs_, maxChars);
 }
 
+int Renderer::glyphAdvance(int codepoint, float scale) const {
+    if (!fontInfo_) return 0;
+    const int quantized = static_cast<int>(std::lround(scale * 10000.0f));
+    const std::pair<int, int> key{codepoint, quantized};
+    auto it = advanceCache_.find(key);
+    if (it != advanceCache_.end()) return it->second;
+    auto *info = static_cast<stbtt_fontinfo *>(fontInfo_);
+    int adv = 0, lsb = 0;
+    stbtt_GetCodepointHMetrics(info, codepoint, &adv, &lsb);
+    const int width = static_cast<int>(std::lround(adv * scale));
+    advanceCache_.emplace(key, width);
+    return width;
+}
+
 int Renderer::textWidthScaled(const std::string &utf8, float scale) const {
     if (!fontInfo_) return 0;
-    auto *info = static_cast<stbtt_fontinfo *>(fontInfo_);
     int width = 0;
     size_t pos = 0;
     while (pos < utf8.size()) {
         int cp = nextCodepoint(utf8, pos);
-        int adv = 0, lsb = 0;
-        stbtt_GetCodepointHMetrics(info, cp, &adv, &lsb);
-        width += static_cast<int>(std::lround(adv * scale));
+        width += glyphAdvance(cp, scale);
     }
     return width;
 }
@@ -1185,14 +1195,21 @@ void Renderer::drawTextFitted(int x, int topY, int maxWidth, const std::string &
             drawTextScaled(x, topY + 2, utf8, color, smallScale_, smallAscent_, smallGlyphs_);
             return;
         }
-        // Too long even at 12 px: cut on a UTF-8 boundary and add "..".
-        std::string clipped = utf8;
-        while (!clipped.empty() && textWidthScaled(clipped + "..", smallScale_) > maxWidth) {
-            size_t cut = clipped.size() - 1;
-            while (cut > 0 && (static_cast<unsigned char>(clipped[cut]) & 0xC0) == 0x80) --cut;
-            clipped.resize(cut);
+        // Too long even at 12 px: cut on a UTF-8 boundary and add "..". The
+        // widths add up, so one pass finds the same last fitting codepoint as
+        // the old trim-one-byte-at-a-time loop.
+        const int dotsWidth = textWidthScaled("..", smallScale_);
+        size_t pos = 0, keep = 0;
+        int prefixWidth = 0;
+        while (pos < utf8.size()) {
+            int cp = nextCodepoint(utf8, pos);
+            int advance = glyphAdvance(cp, smallScale_);
+            if (prefixWidth + advance + dotsWidth > maxWidth) break;
+            prefixWidth += advance;
+            keep = pos;
         }
-        drawTextScaled(x, topY + 2, clipped + "..", color, smallScale_, smallAscent_, smallGlyphs_);
+        drawTextScaled(x, topY + 2, utf8.substr(0, keep) + "..", color, smallScale_,
+                       smallAscent_, smallGlyphs_);
         return;
     }
     drawText(x, topY, utf8, color);

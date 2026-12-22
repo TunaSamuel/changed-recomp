@@ -529,10 +529,7 @@ std::string Loader::relative(const std::string &path) const {
 const Image *Loader::image(const std::string &folder, const std::string &name, std::string *error) {
     std::string key = folder + "/" + name;
     auto cached = images_.find(key);
-    if (cached != images_.end()) {
-        if (error) *error = imageErrors_[key];
-        return cached->second.get();
-    }
+    if (cached != images_.end()) return cached->second.get();
     auto failed = imageErrors_.find(key);
     if (failed != imageErrors_.end()) {
         if (error) *error = failed->second;
@@ -557,12 +554,15 @@ const Image *Loader::image(const std::string &folder, const std::string &name, s
 }
 
 const Sound *Loader::sound(const std::string &folder, const std::string &name, std::string *error) {
+    auto sound = soundShared(folder, name, error);
+    return sound.get();
+}
+
+std::shared_ptr<const Sound> Loader::soundShared(const std::string &folder, const std::string &name,
+                                                 std::string *error) {
     std::string key = folder + "/" + name;
     auto cached = sounds_.find(key);
-    if (cached != sounds_.end()) {
-        if (error) *error = soundErrors_[key];
-        return cached->second.get();
-    }
+    if (cached != sounds_.end()) return cached->second;
     auto failed = soundErrors_.find(key);
     if (failed != soundErrors_.end()) {
         if (error) *error = failed->second;
@@ -576,14 +576,14 @@ const Sound *Loader::sound(const std::string &folder, const std::string &name, s
     }
     std::vector<uint8_t> data;
     std::string err;
-    auto sound = std::make_unique<Sound>();
+    auto sound = std::make_shared<Sound>();
     if (!readFile(path, data, err) || !decodeSound(data, *sound, err)) {
         soundErrors_[key] = path + ": " + err;
         if (error) *error = soundErrors_[key];
         return nullptr;
     }
     auto inserted = sounds_.emplace(key, std::move(sound));
-    return inserted.first->second.get();
+    return inserted.first->second;
 }
 
 void Loader::forgetImage(const std::string &folder, const std::string &name) {

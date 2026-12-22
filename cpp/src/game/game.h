@@ -26,9 +26,54 @@ int rubyRandInt(int max);
 
 struct Game;
 
+// Event command list held by an interpreter. Most lists belong to map pages or
+// common events and are shared without a copy. A list restored from an old
+// save, or detached during a map transfer, owns its commands instead. The game
+// keeps map data alive while any view points into it.
+struct CommandList {
+private:
+    std::vector<rpg::EventCommand> owned_;
+    const std::vector<rpg::EventCommand> *view_ = nullptr;
+
+public:
+    const std::vector<rpg::EventCommand> &v() const { return view_ ? *view_ : owned_; }
+    bool empty() const { return v().empty(); }
+    size_t size() const { return v().size(); }
+    const rpg::EventCommand &operator[](size_t i) const { return v()[i]; }
+    void clear() {
+        view_ = nullptr;
+        owned_.clear();
+    }
+    // Copies a shared list into owned storage before its map can be freed.
+    void detach() {
+        if (view_) {
+            owned_ = *view_;
+            view_ = nullptr;
+        }
+    }
+    operator const std::vector<rpg::EventCommand> &() const { return v(); }
+    CommandList &operator=(const std::vector<rpg::EventCommand> &src) {
+        view_ = &src;
+        owned_.clear();
+        return *this;
+    }
+    CommandList &operator=(std::vector<rpg::EventCommand> &&src) {
+        view_ = nullptr;
+        owned_ = std::move(src);
+        return *this;
+    }
+    // Default copy and move are correct: a view has empty owned_, so a copy
+    // shares the view and a move leaves the source view for its owner to clear.
+    CommandList() = default;
+    CommandList(const CommandList &) = default;
+    CommandList(CommandList &&) noexcept = default;
+    CommandList &operator=(const CommandList &) = default;
+    CommandList &operator=(CommandList &&) noexcept = default;
+};
+
 struct Interpreter {
     Game *g = nullptr;
-    std::vector<rpg::EventCommand> list;
+    CommandList list;
     size_t index = 0;
     int eventId = 0;
     int mapId = 0;      // map the list started on (RGSS @map_id)
@@ -50,7 +95,10 @@ struct Interpreter {
     bool cantSpeedDown = false;
     std::map<int, int> branch;          // indent -> condition / choice result
 
-    void setup(std::vector<rpg::EventCommand> commands, int evId = 0, int depth = 0);
+    // Shared overload: the list must outlive the interpreter while the
+    // interpreter views it. Rvalue overload: the interpreter owns the list.
+    void setup(const std::vector<rpg::EventCommand> &commands, int evId = 0, int depth = 0);
+    void setup(std::vector<rpg::EventCommand> &&commands, int evId = 0, int depth = 0);
     void clear();
     void update(bool extraTick = false);
     bool execute();
@@ -194,6 +242,15 @@ struct Game {
         SaveSlotInfo info;
     };
     std::map<int, SaveInfoCacheEntry> saveInfoCache_;
+    // countSaves is called every rendered frame by the title screen. Cache its
+    // result while the save folder and its modified time stay the same; every
+    // save operation also clears the cache.
+    mutable bool saveCountCacheValid_ = false;
+    mutable std::string saveCountDir_;
+    mutable bool saveCountDirExists_ = false;
+    mutable std::filesystem::file_time_type saveCountDirMtime_{};
+    mutable int saveCountCached_ = 0;
+    void invalidateSaveCount() const { saveCountCacheValid_ = false; }
     std::string savePath(int slot) const;
     std::string rvdataPath(int slot) const;
     std::string existingSavePath(int slot) const;
@@ -271,6 +328,14 @@ struct Game {
     // The renderer uses it to reset the slow-motion sprite easing state.
     unsigned spritesetGeneration = 0;
     std::vector<RuntimeEvent> events;
+    // Tile buckets and event-ID lookup for eventAt, characterPassable and
+    // eventById. Rebuilt on map setup and after a save restores positions;
+    // moveDirection, jumpCharacter, diagonal routes and Set Event Location
+    // update it when an event changes tile.
+    std::vector<std::vector<int>> eventBuckets_;
+    std::map<int, int> eventIndexById_;
+    void rebuildEventIndex();
+    void reindexEventPosition(RuntimeEvent *ev, int oldX, int oldY);
     std::vector<std::unique_ptr<Interpreter>> parallelCommon;
     // Game_CommonEvent @interpreter != nil state, refreshed only by
     // Game_Map#refresh (not by a live switch check every tick).

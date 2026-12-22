@@ -69,12 +69,14 @@ bool checkData(game::Game &g, const std::string &dir, std::string &error) {
         const rpg::MapData *m = g.db.map(id);
         if (!m) {
             fail("map " + std::to_string(id) + " does not load");
+            g.db.releaseMapsExcept(0);
             continue;
         }
         ++mapsLoaded;
         if (m->id != id) fail("map " + std::to_string(id) + " has id " + std::to_string(m->id));
         if (m->width <= 0 || m->height <= 0) {
             fail("map " + std::to_string(id) + " has no size");
+            g.db.releaseMapsExcept(0);
             continue;
         }
         if (m->data.dim != 3 || m->data.xsize != m->width || m->data.ysize != m->height ||
@@ -95,6 +97,7 @@ bool checkData(game::Game &g, const std::string &dir, std::string &error) {
                          " page " + std::to_string(p + 1) + " has no End command");
             }
         }
+        g.db.releaseMapsExcept(0);
     }
     std::printf("  maps: %d/%zu load, %d events, %d pages, %lld commands\n", mapsLoaded,
                 g.db.mapInfos.size(), events, pages, commands);

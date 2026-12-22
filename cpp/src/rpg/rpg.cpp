@@ -373,22 +373,42 @@ bool Database::load(const std::string &dir, std::string &error) {
 
 const MapData *Database::map(int id) {
     if (id <= 0) return nullptr;
-    if (mapLoaded_[id]) return &maps_[id];
-    mapLoaded_[id] = true;
-    MapData &m = maps_[id];
-    m.id = id;
-    std::string path = mapFileName(id);
-    if (!fileExists(path)) return nullptr;
-    try {
-        VPtr v = marshalLoadFile(path);
-        m = loadMap(v, id);
-        const MapInfo *mi = mapInfos.count(id) ? &mapInfos[id] : nullptr;
-        if (mi && !mi->name.empty()) m.displayName = mi->name;
-    } catch (const std::exception &e) {
-        std::fprintf(stderr, "rmvx: cannot load map %d: %s\n", id, e.what());
+    auto loaded = mapLoaded_.find(id);
+    if (loaded != mapLoaded_.end()) {
+        if (!loaded->second) return nullptr;
+        auto it = maps_.find(id);
+        return it != maps_.end() ? &it->second : nullptr;
+    }
+    const std::string path = mapFileName(id);
+    if (!fileExists(path)) {
+        mapLoaded_[id] = false;
         return nullptr;
     }
-    return &m;
+    try {
+        VPtr v = marshalLoadFile(path);
+        MapData m = loadMap(v, id);
+        m.id = id;
+        const MapInfo *mi = mapInfos.count(id) ? &mapInfos[id] : nullptr;
+        if (mi && !mi->name.empty()) m.displayName = mi->name;
+        maps_[id] = std::move(m);
+        mapLoaded_[id] = true;
+        return &maps_[id];
+    } catch (const std::exception &e) {
+        std::fprintf(stderr, "rmvx: cannot load map %d: %s\n", id, e.what());
+        mapLoaded_[id] = false;
+        return nullptr;
+    }
+}
+
+void Database::releaseMapsExcept(int keepId) {
+    for (auto it = mapLoaded_.begin(); it != mapLoaded_.end();) {
+        if (it->first == keepId) {
+            ++it;
+            continue;
+        }
+        maps_.erase(it->first);
+        it = mapLoaded_.erase(it);
+    }
 }
 
 } // namespace rpg

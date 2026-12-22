@@ -251,7 +251,7 @@ public:
     void play(const std::string &folder, const rpg::AudioRef &ref, bool loop) override {
         platform::AudioChannel channel = channelForFolder(folder);
         std::string error;
-        const asset::Sound *sound = game_.assets.sound(folder, ref.name, &error);
+        std::shared_ptr<const asset::Sound> sound = game_.assets.soundShared(folder, ref.name, &error);
         if (!sound) {
             std::fprintf(stderr, "sound: %s/%s: %s\n", folder.c_str(), ref.name.c_str(),
                          error.c_str());
@@ -260,10 +260,10 @@ public:
         float volume = std::max(0, std::min(ref.volume, 100)) / 100.0f;
         // The game's pitch is 50 to 150; 100 plays at the recorded speed.
         float rate = std::max(50, std::min(ref.pitch, 150)) / 100.0f;
-        bool started = audio_.play(channel, *sound, loop, volume, rate, &error);
+        bool started = audio_.play(channel, sound, loop, volume, rate, &error);
         float seconds = sound->seconds;
-        // The mixer has its own copy of the samples. Drop the decoded clip
-        // from the asset cache so long tracks do not pile up in memory.
+        // The mixer shares the decoded clip and keeps it alive while it plays.
+        // Drop the loader's reference so replaced tracks do not pile up.
         game_.assets.forgetSound(folder, ref.name);
         if (!started) {
             std::fprintf(stderr, "sound: %s/%s: %s\n", folder.c_str(), ref.name.c_str(),
@@ -775,12 +775,17 @@ int main(int argc, char **argv) {
     auto debugFillEvents = [&]() {
         debugEventIds.clear();
         debugList.clear();
+        const int keepMap = g.map ? g.mapId : 0;
         const rpg::MapData *m = g.db.map(debugEventMap);
-        if (!m) return;
+        if (!m) {
+            g.db.releaseMapsExcept(keepMap);
+            return;
+        }
         for (const auto &kv : m->events) {
             debugEventIds.push_back(kv.first);
             debugList.push_back(debugEventLabel(kv.second));
         }
+        g.db.releaseMapsExcept(keepMap);
     };
     auto enterDebugMap = [&]() {
         transition = TransitionKind::None;
@@ -807,7 +812,7 @@ int main(int argc, char **argv) {
     // the title screen) stops every channel, which used to cut off the
     // --audio-test and --sound tone before it could be heard.
     if (audioOpen && audioTest) {
-        asset::Sound tone = makeTestTone();
+        auto tone = std::make_shared<asset::Sound>(makeTestTone());
         std::string playError;
         if (audio.play(platform::AudioChannel::Se, tone, false, 0.9f, 1.0f, &playError)) {
             std::printf("wav test: generated 2.00 s tone on the SE channel\n");

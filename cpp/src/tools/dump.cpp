@@ -185,6 +185,7 @@ bool dumpDatabase(rpg::Database &db, const std::string &path, std::string &error
         if (!first) *out << ',';
         first = false;
         writeMap(*out, db, kv.first);
+        db.releaseMapsExcept(0);
     }
     *out << "],\"common_events\":[";
     for (size_t i = 1; i < db.commonEvents.size(); ++i) {

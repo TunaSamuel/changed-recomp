@@ -78,10 +78,16 @@ public:
                        std::string *error = nullptr);
     const Sound *sound(const std::string &folder, const std::string &name,
                        std::string *error = nullptr);
+    // Like sound(), but shares ownership of the decoded clip. The mixer keeps
+    // it alive while it plays, so forgetSound can drop the loader's reference
+    // without copying or freeing a track that is still playing.
+    std::shared_ptr<const Sound> soundShared(const std::string &folder, const std::string &name,
+                                             std::string *error = nullptr);
 
     // Frees a decoded image or sound that the caller no longer needs. The
-    // renderer and mixer copy the data, so this keeps memory low while a game
-    // uses many large character sheets or long music tracks.
+    // renderer copies pixels into textures; the mixer shares the sound's
+    // buffer until the channel is replaced or stopped. This keeps memory low
+    // while a game uses many large character sheets or long music tracks.
     void forgetImage(const std::string &folder, const std::string &name);
     void forgetSound(const std::string &folder, const std::string &name);
 
@@ -97,7 +103,7 @@ private:
 
     std::string dataDir_, assetDir_;
     std::map<std::string, std::unique_ptr<Image>> images_;
-    std::map<std::string, std::unique_ptr<Sound>> sounds_;
+    std::map<std::string, std::shared_ptr<Sound>> sounds_;
     std::map<std::string, std::string> imageErrors_, soundErrors_;
 };
 

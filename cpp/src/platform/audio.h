@@ -35,11 +35,12 @@ public:
     bool init(std::string &error);
     void shutdown();
 
-    // Starts decoded WAV or OGG audio on a channel. BGM and BGS loop by
-    // default; ME and SE play once. A new sound replaces the old one on that
-    // channel. `rate` is the playback speed: 1.0 is normal, 0.5 is one octave
-    // down and 1.5 is the game's highest pitch.
-    bool play(AudioChannel channel, const asset::Sound &sound, bool loop = false,
+    // Starts a shared decoded clip on a channel without copying its samples.
+    // BGM and BGS loop by default; ME and SE play once. A new sound replaces
+    // the old one on that channel, and the voice keeps the clip alive until it
+    // ends or another sound replaces it. `rate` is the playback speed: 1.0 is
+    // normal, 0.5 is one octave down and 1.5 is the game's highest pitch.
+    bool play(AudioChannel channel, std::shared_ptr<const asset::Sound> sound, bool loop = false,
               float volume = 1.0f, float rate = 1.0f, std::string *error = nullptr);
 
     // Reads and plays a WAV or OGG file. Other formats fail with a clear
@@ -76,7 +77,7 @@ private:
     void mix(Sint16 *out, int frames);
 
     struct Voice {
-        std::shared_ptr<std::vector<int16_t>> samples;
+        std::shared_ptr<const asset::Sound> sound;
         size_t frames = 0;         // sample frames in the clip
         double position = 0.0;     // play position in sample frames
         int sampleRate = 0;

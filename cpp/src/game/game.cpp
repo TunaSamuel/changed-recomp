@@ -332,7 +332,18 @@ void Interpreter::clear() {
     branch.clear();
 }
 
-void Interpreter::setup(std::vector<rpg::EventCommand> commands, int evId, int dep) {
+void Interpreter::setup(const std::vector<rpg::EventCommand> &commands, int evId, int dep) {
+    clear();
+    list = commands;
+    eventId = evId;
+    mapId = g ? g->mapId : 0;
+    originalEventId = evId;
+    originalMapId = mapId;
+    depth = dep;
+    running = true;
+}
+
+void Interpreter::setup(std::vector<rpg::EventCommand> &&commands, int evId, int dep) {
     clear();
     list = std::move(commands);
     eventId = evId;
@@ -875,6 +886,7 @@ bool Interpreter::execute() {
                     ev->dir = dir;
                     ev->mv.stopCount = 0;
                 }
+                g->rebuildEventIndex();
                 return true;
             }
             ev->x = x;
@@ -888,6 +900,7 @@ bool Interpreter::execute() {
                 ev->dir = dir;
                 ev->mv.stopCount = 0;
             }
+            g->rebuildEventIndex();
         }
         return true;
     }
@@ -1556,6 +1569,12 @@ bool Game::resumeEventInterpreter(int originalEventId, int originalMapId, int ev
     mapInterp.index = static_cast<size_t>(std::max(0, std::min(savedIndex, last)));
     mapInterp.waitCount = std::max(0, savedWait);
     mapInterp.running = true;
+    if (originalMapId != mapId) {
+        // Resume is running a page from another map. Keep a copy of its list
+        // before the extra map is released; the current map stays cached.
+        mapInterp.list.detach();
+        db.releaseMapsExcept(mapId);
+    }
     if (RuntimeEvent *ev = eventById(mapInterp.eventId); ev && ev->trigger < 3) ev->locked = true;
     return true;
 }
@@ -1572,11 +1591,18 @@ void Game::loadMapAssets(const rpg::MapData &data) {
 }
 
 void Game::setupMap(int id) {
-    const rpg::MapData *m = db.map(id);
     mapInterp.clear();
     mapInterp.g = this;
     parallelCommon.clear();
     events.clear();
+    map = nullptr;
+    eventBuckets_.clear();
+    eventIndexById_.clear();
+    // VX replaces @map on every map change and lets Ruby free the old map.
+    // Free cached maps first so loading the new map does not need memory for
+    // both maps at once (a transfer detaches its running command list first).
+    db.releaseMapsExcept(id);
+    const rpg::MapData *m = db.map(id);
     ++spritesetGeneration;
     map = m;
     mapId = id;
@@ -1612,6 +1638,7 @@ void Game::setupMap(int id) {
         ev.mv.realY = ev.y * 256;
         events.push_back(std::move(ev));
     }
+    rebuildEventIndex();
     loadMapAssets(*m);
     needRefresh = true;
     // Game_Map#setup_events creates Game_CommonEvent objects (which call
@@ -1952,8 +1979,10 @@ void Game::applyTransfer() {
         return;
     }
     // The original keeps the running event interpreter across a transfer, so
-    // commands after "Transfer Player" continue on the new map.
+    // commands after "Transfer Player" continue on the new map. Copy its
+    // command list first when it belongs to the old map's page.
     Interpreter running = std::move(mapInterp);
+    running.list.detach();
     setupMap(id);
     mapInterp = std::move(running);
     if (map) placePlayer(transferX, transferY, transferDir);
@@ -3013,6 +3042,7 @@ bool Game::copySaveSlot(int from, int to, bool moveSource, std::string &error) {
         return false;
     }
     if (from == to) return true;
+    invalidateSaveCount();
     saveInfoCache_.erase(from);
     saveInfoCache_.erase(to);
     std::error_code ec;
@@ -3084,6 +3114,7 @@ bool Game::deleteSaveSlot(int slot, std::string &error) {
         error = "save slot out of range";
         return false;
     }
+    invalidateSaveCount();
     saveInfoCache_.erase(slot);
     std::error_code csaveEc, rvEc, pngEc;
     bool removed = std::filesystem::remove(savePath(slot), csaveEc);
@@ -3154,9 +3185,29 @@ bool Game::slotExists(int slot) const {
 }
 
 int Game::countSaves() const {
+    std::error_code ec;
+    const bool dirExists = !saveDir.empty() && std::filesystem::is_directory(saveDir, ec);
+    std::filesystem::file_time_type dirMtime{};
+    bool mtimeOk = false;
+    if (dirExists) {
+        dirMtime = std::filesystem::last_write_time(saveDir, ec);
+        mtimeOk = !ec;
+    }
+    if (saveCountCacheValid_ && saveCountDir_ == saveDir &&
+        saveCountDirExists_ == dirExists &&
+        (!dirExists || (mtimeOk && saveCountDirMtime_ == dirMtime))) {
+        return saveCountCached_;
+    }
     int n = 0;
     for (int i = 0; i < kSaveSlots; ++i)
         if (slotExists(i)) ++n;
+    // Cache only when the folder state can be checked cheaply next time. If
+    // last_write_time failed, leave the cache invalid and scan again.
+    saveCountCacheValid_ = !dirExists || mtimeOk;
+    saveCountDir_ = saveDir;
+    saveCountDirExists_ = dirExists;
+    saveCountDirMtime_ = dirMtime;
+    saveCountCached_ = n;
     return n;
 }
 
@@ -3295,6 +3346,7 @@ bool Game::saveGame(int slot, std::string &error) {
         error = "save slot out of range";
         return false;
     }
+    invalidateSaveCount();
     std::error_code ec;
     std::filesystem::create_directories(saveDir, ec);
     if (ec && !std::filesystem::is_directory(saveDir, ec)) {
@@ -3712,6 +3764,7 @@ bool Game::loadGame(int slot, std::string &error) {
         needRefresh = true;
         refreshEvents();
     }
+    rebuildEventIndex();
     // Format 2 builds kept a faded-out BGS name in the save (the old fade did
     // not clear it), so a save made in the starting room replayed the intro
     // river loop on load. Clear that stale name for older saves. Event BGS on
@@ -4099,10 +4152,12 @@ bool Game::loadRvdataSave(int slot, bool apply, SaveSlotInfo *info, std::string 
                 es.originalDir = ivInt(v, "@original_direction", es.dir);
                 es.graphicName = ivStr(v, "@character_name");
                 es.graphicIndex = ivInt(v, "@character_index", 0);
-                if (const rpg::MapData *sm = db.map(savedMapId)) {
-                    auto eit = sm->events.find(static_cast<int>(kv.first->i));
-                    if (eit != sm->events.end())
-                        es.pageIndex = matchSavedPage(eit->second, ivGet(v, "@page"));
+                if (apply) {
+                    if (const rpg::MapData *sm = db.map(savedMapId)) {
+                        auto eit = sm->events.find(static_cast<int>(kv.first->i));
+                        if (eit != sm->events.end())
+                            es.pageIndex = matchSavedPage(eit->second, ivGet(v, "@page"));
+                    }
                 }
                 savedEvents[static_cast<int>(kv.first->i)] = es;
             }
@@ -4287,6 +4342,7 @@ bool Game::loadRvdataSave(int slot, bool apply, SaveSlotInfo *info, std::string 
             refreshEvents();
         }
     }
+    rebuildEventIndex();
     // Original saves keep the running map interpreter in $game_map. An older
     // save version runs $game_map.setup, which replaces the events and camera
     // but does not touch @interpreter, so restore the saved interpreter in
@@ -4349,6 +4405,7 @@ bool Game::loadRvdataSave(int slot, bool apply, SaveSlotInfo *info, std::string 
                     }
                 }
             }
+            db.releaseMapsExcept(savedMapId);
         }
     }
     // RPG::BGM#play / RPG::BGS#play with an empty name resets RPG::*::last to
@@ -4929,13 +4986,70 @@ void Game::checkAction() {
     }
 }
 
+void Game::rebuildEventIndex() {
+    eventBuckets_.clear();
+    eventIndexById_.clear();
+    if (!map || map->width <= 0 || map->height <= 0) return;
+    const size_t tiles = static_cast<size_t>(map->width) * static_cast<size_t>(map->height);
+    eventBuckets_.assign(tiles, {});
+    for (size_t i = 0; i < events.size(); ++i) {
+        const RuntimeEvent &ev = events[i];
+        if (ev.data) eventIndexById_[ev.data->id] = static_cast<int>(i);
+        if (ev.x >= 0 && ev.y >= 0 && ev.x < map->width && ev.y < map->height)
+            eventBuckets_[static_cast<size_t>(ev.y) * map->width + ev.x].push_back(
+                static_cast<int>(i));
+    }
+}
+
+void Game::reindexEventPosition(RuntimeEvent *ev, int oldX, int oldY) {
+    if (!ev || !map || map->width <= 0 || map->height <= 0) return;
+    const size_t tiles = static_cast<size_t>(map->width) * static_cast<size_t>(map->height);
+    if (eventBuckets_.size() != tiles || events.empty() || ev < events.data() ||
+        ev >= events.data() + events.size()) {
+        rebuildEventIndex();
+        return;
+    }
+    const size_t idx = static_cast<size_t>(ev - events.data());
+    auto bucketFor = [&](int x, int y) -> std::vector<int> * {
+        if (x < 0 || y < 0 || x >= map->width || y >= map->height) return nullptr;
+        return &eventBuckets_[static_cast<size_t>(y) * map->width + x];
+    };
+    if (std::vector<int> *oldBucket = bucketFor(oldX, oldY)) {
+        oldBucket->erase(std::remove(oldBucket->begin(), oldBucket->end(), static_cast<int>(idx)),
+                         oldBucket->end());
+    }
+    if (std::vector<int> *newBucket = bucketFor(ev->x, ev->y))
+        newBucket->push_back(static_cast<int>(idx));
+}
+
 RuntimeEvent *Game::eventById(int id) {
+    auto it = eventIndexById_.find(id);
+    if (it != eventIndexById_.end()) {
+        const int idx = it->second;
+        if (idx >= 0 && idx < static_cast<int>(events.size()))
+            return &events[static_cast<size_t>(idx)];
+    }
+    // Fallback for an index not built yet (for example a hand-made event list).
     for (RuntimeEvent &ev : events)
         if (ev.data && ev.data->id == id) return &ev;
     return nullptr;
 }
 
 RuntimeEvent *Game::eventAt(int x, int y, int minPriority) {
+    if (!map || map->width <= 0 || map->height <= 0) return nullptr;
+    const size_t tiles = static_cast<size_t>(map->width) * static_cast<size_t>(map->height);
+    if (eventBuckets_.size() == tiles && x >= 0 && y >= 0 && x < map->width &&
+        y < map->height) {
+        int best = -1;
+        for (int idx : eventBuckets_[static_cast<size_t>(y) * map->width + x]) {
+            if (idx < 0 || idx >= static_cast<int>(events.size())) continue;
+            const RuntimeEvent &ev = events[static_cast<size_t>(idx)];
+            if (ev.x == x && ev.y == y && ev.priorityType >= minPriority &&
+                (best < 0 || idx < best))
+                best = idx;
+        }
+        return best >= 0 ? &events[static_cast<size_t>(best)] : nullptr;
+    }
     for (RuntimeEvent &ev : events)
         if (ev.x == x && ev.y == y && ev.priorityType >= minPriority) return &ev;
     return nullptr;
@@ -4944,19 +5058,38 @@ RuntimeEvent *Game::eventAt(int x, int y, int minPriority) {
 bool Game::characterPassable(const RuntimeEvent *self, int x, int y) const {
     if (!map || x < 0 || y < 0 || x >= map->width || y >= map->height) return false;
     if (self ? self->through : playerThrough) return true;
+    const size_t tiles = static_cast<size_t>(map->width) * static_cast<size_t>(map->height);
+    const std::vector<int> *bucket =
+        eventBuckets_.size() == tiles
+            ? &eventBuckets_[static_cast<size_t>(y) * map->width + x]
+            : nullptr;
+    auto visitBucket = [&](auto &&fn) {
+        if (bucket) {
+            for (int idx : *bucket) {
+                if (idx < 0 || idx >= static_cast<int>(events.size())) continue;
+                fn(events[static_cast<size_t>(idx)]);
+            }
+        } else {
+            for (const RuntimeEvent &ev : events) fn(ev);
+        }
+    };
     if (!self) {
         // Player: events at priority 1 or higher block; lower ones do not.
-        for (const RuntimeEvent &ev : events) {
-            if (ev.erased || !ev.page || ev.through) continue;
-            if (ev.x == x && ev.y == y && ev.priorityType >= 1) return false;
-        }
+        bool blocked = false;
+        visitBucket([&](const RuntimeEvent &ev) {
+            if (blocked || ev.erased || !ev.page || ev.through) return;
+            if (ev.x == x && ev.y == y && ev.priorityType >= 1) blocked = true;
+        });
+        if (blocked) return false;
         return passable(x, y, 1);
     }
     if (!passable(x, y, 1)) return false;
-    for (const RuntimeEvent &ev : events) {
-        if (&ev == self || ev.erased || !ev.page || ev.through) continue;
-        if (ev.x == x && ev.y == y) return false;
-    }
+    bool blocked = false;
+    visitBucket([&](const RuntimeEvent &ev) {
+        if (blocked || &ev == self || ev.erased || !ev.page || ev.through) return;
+        if (ev.x == x && ev.y == y) blocked = true;
+    });
+    if (blocked) return false;
     if (self->priorityType == 1) {
         if (!playerMv.transparent && playerX == x && playerY == y) return false;
     }
@@ -4965,6 +5098,7 @@ bool Game::characterPassable(const RuntimeEvent *self, int x, int y) const {
 
 void Game::moveDirection(MoveState &mv, int &x, int &y, int &dir, RuntimeEvent *ev, int d,
                          bool turnOk) {
+    const int oldX = x, oldY = y;
     int nx = x + dxOf(d);
     int ny = y + dyOf(d);
     if (characterPassable(ev, nx, ny)) {
@@ -4977,6 +5111,7 @@ void Game::moveDirection(MoveState &mv, int &x, int &y, int &dir, RuntimeEvent *
         mv.stopCount = 0;
         mv.moveFailed = false;
         if (!ev) ++steps;
+        else reindexEventPosition(ev, oldX, oldY);
         return;
     }
     if (turnOk && !mv.directionFix) {
@@ -5010,9 +5145,10 @@ void Game::jumpCharacter(MoveState &mv, int &x, int &y, int &dir, RuntimeEvent *
     } else if (std::abs(dy) > std::abs(dx)) {
         if (!mv.directionFix) dir = dy < 0 ? 8 : 2;
     }
-    (void)ev;
+    const int oldX = x, oldY = y;
     x += dx;
     y += dy;
+    if (ev) reindexEventPosition(ev, oldX, oldY);
     int distance = static_cast<int>(std::lround(std::sqrt(static_cast<double>(dx * dx + dy * dy))));
     mv.jumpPeak = std::max(1, 10 + distance - mv.moveSpeed);
     mv.jumpCount = mv.jumpPeak * 2;
@@ -5200,6 +5336,7 @@ void Game::processMoveRoute(MoveState &mv, int &x, int &y, int &dir, RuntimeEven
             if (dir == opposite(h)) dir = h;
             else if (dir == opposite(v)) dir = v;
         }
+        const int oldX = x, oldY = y;
         bool ok = (characterPassable(ev, x, y + vertical) &&
                    characterPassable(ev, x + horizontal, y + vertical)) ||
                   (characterPassable(ev, x + horizontal, y) &&
@@ -5207,6 +5344,7 @@ void Game::processMoveRoute(MoveState &mv, int &x, int &y, int &dir, RuntimeEven
         if (ok) {
             x += horizontal;
             y += vertical;
+            if (ev) reindexEventPosition(ev, oldX, oldY);
             mv.stopCount = 0;
             mv.moveFailed = false;
             if (!ev) ++steps;

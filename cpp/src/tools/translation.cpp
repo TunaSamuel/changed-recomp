@@ -347,7 +347,10 @@ void collectText(rpg::Database &db, TextList &out) {
         if (kv.first > maxMapId) maxMapId = kv.first;
     for (int id = 1; id <= maxMapId; ++id) {
         const rpg::MapData *m = db.map(id);
-        if (!m) continue;
+        if (!m) {
+            db.releaseMapsExcept(0);
+            continue;
+        }
         const std::string mapTag = "map " + std::to_string(m->id);
         for (const auto &kv : m->events) {
             const rpg::EventData &ev = kv.second;
@@ -357,6 +360,7 @@ void collectText(rpg::Database &db, TextList &out) {
                 out.addCommands(ev.pages[pi].list, where);
             }
         }
+        db.releaseMapsExcept(0);
     }
     for (size_t i = 1; i < db.commonEvents.size(); ++i) {
         const rpg::CommonEvent &ce = db.commonEvents[i];

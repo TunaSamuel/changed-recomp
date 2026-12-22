@@ -123,6 +123,83 @@ plays the recording back without live input. Press F8 during play to write a
 small text bug report (`report-N.txt`) with recent input, current game state,
 the active event interpreter and any image or sound load warnings.
 
+## Performance enhancements
+
+Performance work has two groups. The safe group matches VX's own behaviour and
+is on in every build. The optional group changes timing, memory use, sound
+output or event order, so it stays off by default and lives behind toggles.
+
+### Safe default fixes
+
+These keep the original event order, random numbers, messages and timing, so
+the golden traces stay the same.
+
+- **Map data is released on map change.** VX's `Game_Map#setup` replaces
+  `@map` and lets Ruby free the old map. Whiteout now frees cached maps other
+  than the current one. A running event interpreter copies its command list
+  before a transfer leaves the old map.
+- **Event command lists are shared.** Starting an event or a common event uses
+  the page or common-event list directly instead of copying it. Restored
+  original-save lists and lists crossing a transfer keep their own copy.
+- **Event lookup uses a tile index.** `eventAt`, `characterPassable` and
+  `eventById` use tile buckets and an event-ID map. Results and event order
+  stay the same. Movement, jump, diagonal routes and Set Event Location keep
+  the index in step.
+- **The title screen caches the save count.** `countSaves` no longer checks all
+  200 slots every frame. Saving, copying, moving, deleting and converting a
+  save clear the cache, and a folder change is noticed too.
+- **Text measuring is cached and single-pass.** Glyph advances are cached per
+  font scale, and a menu line that is too long is cut in one pass instead of
+  re-measuring the whole line for each removed character.
+- **The mixer shares decoded audio.** Starting a sound shares the decoded
+  clip with the loader instead of copying every sample, and the old clip is
+  freed after the audio lock is released.
+- **Forgotten assets can load again.** A cached image or sound lookup no
+  longer leaves an empty error entry behind, so an asset the renderer or
+  mixer released can be decoded again later.
+
+Safe fixes still open for later:
+
+- Store event command parameters in a compact form instead of low-level
+  `shared_ptr` value trees. This lowers swap and load-time memory further.
+- Cache folder listings for case-insensitive asset lookup.
+- Table-driven PNG inflate and unfiltering, if texture load hitches remain.
+
+### Toggleable performance enhancements
+
+These change something measurable or visible: update rate, memory profile,
+audio output or event order. They never take precedence over the original
+behaviour. With every toggle off, Whiteout must match the original game.
+
+Toggle rules:
+
+- One top-level setting `enhancements` in `config.ini`, a `--enhancements`
+  command-line option, and an F1 -> Enhancements page. The main value is a
+  profile name such as `off` (the default) or `speed`; each item also has its
+  own key.
+- Every item is off unless the player turns it on, except that a homebrew
+  build may pick a tested profile at build time when F1 is not available.
+- Each item is tested with the toggle off and on. Off must pass the golden
+  traces and keep the original timing.
+- A toggle must not change save files or asset formats. It may change only
+  the speed or resource use named by the item.
+
+Initial items:
+
+- **Event update throttling:** update off-screen events less often, and
+  possibly parallel events at a lower rate. Helps heavy maps, but changes
+  event timing and random order.
+- **Frame skip and lower render rate:** present fewer frames or use a lower
+  internal resolution on weak hardware. Changes visible smoothness.
+- **Streaming music:** stream BGM and BGS instead of decoding the whole track
+  at once. Saves memory and start time, but loop timing may differ.
+- **Linear audio resampling:** smooth pitch changes instead of nearest-sample
+  steps. Changes the sound output slightly.
+- **Fixed event order:** use a simple stable event order instead of the Ruby
+  1.8 hash-order copy. Can change random outcomes.
+- **Homebrew profile:** a build-time group of tested items for low-memory
+  homebrew targets.
+
 ## Concepts and unimplemented ideas
 
 ### Modding suite
@@ -201,3 +278,5 @@ game's maps.
 ### Optimisation "hacks"
 
 This ties into the homebrew ports. The primary focus of this port is to replicate the behaviour of the original game as best as possible. However, optional "hacky" tricks may be implemented to help with users on extremely weak hardware, or on the aformentioned homebrew ports. For example, map-specific texture caches, useful for maps with heavy use of animated sprites.
+
+These belong in the toggleable group in [Performance enhancements](#performance-enhancements) above. Safe fixes that match VX's own behaviour are always on.
