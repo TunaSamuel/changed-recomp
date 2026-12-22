@@ -5,7 +5,7 @@ better when people test it and send fixes.
 
 ## Ways to help
 
-- Report bugs with the [issue form](https://github.com/TunaSamuel/whiteout-port/issues/new/choose).
+- Report bugs with the [issue form](https://github.com/TunaSamuel/changed-recomp/issues/new/choose).
 - Test a build on your own copy and say what differs from the original game.
 - Send code, documentation, tools or fixes for mistakes in the docs.
 - Improve test coverage, especially for scenes and saves that are hard to
@@ -92,7 +92,7 @@ a tested change help a lot.
 
 ## Reporting bugs
 
-Use the [issue form](https://github.com/TunaSamuel/whiteout-port/issues/new/choose).
+Use the [issue form](https://github.com/TunaSamuel/changed-recomp/issues/new/choose).
 The [README](README.md#reporting-bugs) lists what to include, such as the F8
 report, `--diagnose` output and whether the bug happens in the original game.
 

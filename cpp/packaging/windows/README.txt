@@ -27,13 +27,13 @@ The project name is Whiteout. The programs keep the executable names
 changed.exe, rmvx.exe and parity.exe.
 
 New versions and the other platform package are on the Releases page:
-  https://github.com/TunaSamuel/whiteout-port/releases
+  https://github.com/TunaSamuel/changed-recomp/releases
 Each release has changed-native-windows-x64.zip, changed-native-linux-x64.zip
 and SHA256SUMS.txt. To check this zip, open Command Prompt in its folder, run
   certutil -hashfile changed-native-windows-x64.zip SHA256
 and compare the result with SHA256SUMS.txt from the same release. The
 repository holds only the source and docs:
-  https://github.com/TunaSamuel/whiteout-port
+  https://github.com/TunaSamuel/changed-recomp
 
 What works
 ----------
@@ -377,7 +377,7 @@ Reporting bugs
   material. Remove personal paths from logs if you need to.
 
 Open an issue with the issue form:
-  https://github.com/TunaSamuel/whiteout-port/issues/new/choose
+  https://github.com/TunaSamuel/changed-recomp/issues/new/choose
 
 Crash logs are written to %APPDATA%\ChangedNative\crash.log.
 
@@ -386,18 +386,18 @@ Contributing
 Contributions are welcome, from people and from LLMs. The project was built
 with AI, so AI-generated code is accepted, but test every change on your own
 copy of the game before you send it. Read CONTRIBUTING.md first:
-  https://github.com/TunaSamuel/whiteout-port/blob/main/CONTRIBUTING.md
+  https://github.com/TunaSamuel/changed-recomp/blob/main/CONTRIBUTING.md
 
 Documentation
 -------------
-- README and downloads: https://github.com/TunaSamuel/whiteout-port
-- Releases: https://github.com/TunaSamuel/whiteout-port/releases
+- README and downloads: https://github.com/TunaSamuel/changed-recomp
+- Releases: https://github.com/TunaSamuel/changed-recomp/releases
 - Technical reference:
-  https://github.com/TunaSamuel/whiteout-port/blob/main/cpp/TECHNICAL.md
+  https://github.com/TunaSamuel/changed-recomp/blob/main/cpp/TECHNICAL.md
 - Enhancements:
-  https://github.com/TunaSamuel/whiteout-port/blob/main/cpp/ENHANCEMENTS.md
+  https://github.com/TunaSamuel/changed-recomp/blob/main/cpp/ENHANCEMENTS.md
 - Contributing:
-  https://github.com/TunaSamuel/whiteout-port/blob/main/CONTRIBUTING.md
+  https://github.com/TunaSamuel/changed-recomp/blob/main/CONTRIBUTING.md
 
 Credits
 -------

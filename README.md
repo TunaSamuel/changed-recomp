@@ -1,10 +1,10 @@
 # Whiteout
 
-[![CI (Linux)](https://img.shields.io/github/actions/workflow/status/TunaSamuel/whiteout-port/ci.yml?branch=main&style=for-the-badge&label=ci%20%28linux%29)](https://github.com/TunaSamuel/whiteout-port/actions/workflows/ci.yml)
-[![CI (Windows)](https://img.shields.io/github/actions/workflow/status/TunaSamuel/whiteout-port/windows.yml?branch=main&style=for-the-badge&label=ci%20%28windows%29)](https://github.com/TunaSamuel/whiteout-port/actions/workflows/windows.yml)
-[![Latest release](https://img.shields.io/github/v/release/TunaSamuel/whiteout-port?style=for-the-badge&label=latest%20release)](https://github.com/TunaSamuel/whiteout-port/releases/latest)
-[![Downloads](https://img.shields.io/github/downloads/TunaSamuel/whiteout-port/total?style=for-the-badge&logo=github&label=downloads)](https://github.com/TunaSamuel/whiteout-port/releases)
-[![Stars](https://img.shields.io/github/stars/TunaSamuel/whiteout-port?style=for-the-badge&logo=github&label=stars)](https://github.com/TunaSamuel/whiteout-port/stargazers)
+[![CI (Linux)](https://img.shields.io/github/actions/workflow/status/TunaSamuel/changed-recomp/ci.yml?branch=main&style=for-the-badge&label=ci%20%28linux%29)](https://github.com/TunaSamuel/changed-recomp/actions/workflows/ci.yml)
+[![CI (Windows)](https://img.shields.io/github/actions/workflow/status/TunaSamuel/changed-recomp/windows.yml?branch=main&style=for-the-badge&label=ci%20%28windows%29)](https://github.com/TunaSamuel/changed-recomp/actions/workflows/windows.yml)
+[![Latest release](https://img.shields.io/github/v/release/TunaSamuel/changed-recomp?style=for-the-badge&label=latest%20release)](https://github.com/TunaSamuel/changed-recomp/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/TunaSamuel/changed-recomp/total?style=for-the-badge&logo=github&label=downloads)](https://github.com/TunaSamuel/changed-recomp/releases)
+[![Stars](https://img.shields.io/github/stars/TunaSamuel/changed-recomp?style=for-the-badge&logo=github&label=stars)](https://github.com/TunaSamuel/changed-recomp/stargazers)
 
 [![Windows x64](https://img.shields.io/badge/Windows%20x64-supported-0078D6?style=for-the-badge&logo=windows&logoColor=white)](#download-and-play)
 [![Linux x64](https://img.shields.io/badge/Linux%20x64-supported-FCC624?style=for-the-badge&logo=linux&logoColor=black)](#download-and-play)
@@ -31,7 +31,7 @@ them to draw the maps, play the sound and run the events.
 ## Download and play
 
 You need a full, legitimate copy of *Changed-special* first. Download the
-latest packages from the [Releases page](https://github.com/TunaSamuel/whiteout-port/releases).
+latest packages from the [Releases page](https://github.com/TunaSamuel/changed-recomp/releases).
 Each release has both zip files below and a `SHA256SUMS.txt` checksum file.
 
 1. **Windows x64:** download `changed-native-windows-x64.zip`. Extract it,
@@ -135,7 +135,7 @@ The [technical reference](cpp/TECHNICAL.md) has the full list of differences.
 - Do **not** upload game files, original graphics, audio or other copyrighted
   material. Remove personal paths from logs if you need to.
 
-Open an issue with the [issue form](https://github.com/TunaSamuel/whiteout-port/issues/new/choose).
+Open an issue with the [issue form](https://github.com/TunaSamuel/changed-recomp/issues/new/choose).
 Crash logs are written to `~/.config/changed/crash.log` on Linux and
 `%APPDATA%\ChangedNative\crash.log` on Windows.
 
