@@ -171,7 +171,8 @@ third-party code keep their own licenses.
 
 ## Credits
 
-*Changed-special* and all of its assets belong to their original creators.
-Whiteout is an unofficial fan port and is not affiliated with or endorsed by
-them. The release packages include SDL2 under the zlib license; see
-`SDL2-LICENSE.txt` in the package.
+*Changed-special* and all of its assets belong to their original creators,
+Shizi and DragonSnow. Whiteout is an unofficial fan port made as an 
+experiment into porting RPG Maker games to different languages, and is not 
+affiliated with or endorsed by them. The release packages include SDL2
+under the zlib license; see `SDL2-LICENSE.txt` in the package.
