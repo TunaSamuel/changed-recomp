@@ -38,6 +38,20 @@ VPtr intParam(long long value) {
     return v;
 }
 
+VPtr strParam(const std::string &value) {
+    auto v = std::make_shared<Value>();
+    v->type = Value::STR;
+    v->s = value;
+    return v;
+}
+
+VPtr arrayParam(std::vector<VPtr> items) {
+    auto v = std::make_shared<Value>();
+    v->type = Value::ARRAY;
+    v->items = std::move(items);
+    return v;
+}
+
 void testMapEviction(const std::string &fixture) {
     int before = g_failures;
     std::string error;
@@ -341,6 +355,129 @@ void testListSharing(const std::string &fixture) {
     if (g_failures == before) std::cout << "ok   list sharing\n";
 }
 
+void testChoiceCancel(const std::string &fixture) {
+    int before = g_failures;
+    std::string error;
+    game::Game g;
+    check(startGame(g, fixture, error), "choice cancel: load fixture: " + error);
+    g.quiet = true;
+    g.interactive = true;
+
+    int answer = -1;
+    check(!g.choose({"Yes", "No"}, answer, 2), "choice cancel: cancel type 2 opens");
+    g.cancelChoice();
+    check(g.choose({"Yes", "No"}, answer, 2) && answer == 1,
+          "choice cancel: cancel type 2 picks second choice (No)");
+
+    answer = -1;
+    check(!g.choose({"Get up"}, answer, 5), "choice cancel: cancel type 5 opens");
+    g.cancelChoice();
+    check(g.choose({"Get up"}, answer, 5) && answer == 4,
+          "choice cancel: cancel type 5 gives the When Cancel branch value 4");
+
+    answer = -1;
+    check(!g.choose({"Yes", "No"}, answer, 0), "choice cancel: cancel-disabled opens");
+    g.cancelChoice();
+    check(!g.choose({"Yes", "No"}, answer, 0),
+          "choice cancel: Cancel is ignored when cancel is disallowed");
+    g.moveChoice(1);
+    g.acceptChoice();
+    check(g.choose({"Yes", "No"}, answer, 0) && answer == 1,
+          "choice cancel: Ok after ignored Cancel picks the cursor");
+
+    // The interpreter passes Show Choices parameter 1 to the branch: scripted
+    // answer 4 must reach the 403 body only when a cancel type is set.
+    auto runPage = [&](int cancelType, int scripted, const std::string &want,
+                       const std::string &what) {
+        g.interactive = false;
+        g.choiceQueue = {scripted};
+        g.transcript.clear();
+        std::vector<rpg::EventCommand> cmds;
+        auto add = [&](int code, int indent, std::vector<VPtr> params) {
+            rpg::EventCommand c;
+            c.code = code;
+            c.indent = indent;
+            c.parameters = std::move(params);
+            cmds.push_back(std::move(c));
+        };
+        add(102, 0, {arrayParam({strParam("Yes"), strParam("No")}), intParam(cancelType)});
+        add(402, 0, {intParam(0), strParam("Yes")});
+        add(101, 1, {strParam(""), intParam(0), intParam(0), intParam(2)});
+        add(401, 1, {strParam("Yes branch")});
+        add(0, 1, {});
+        add(402, 0, {intParam(1), strParam("No")});
+        add(101, 1, {strParam(""), intParam(0), intParam(0), intParam(2)});
+        add(401, 1, {strParam("No branch")});
+        add(0, 1, {});
+        add(403, 0, {});
+        add(101, 1, {strParam(""), intParam(0), intParam(0), intParam(2)});
+        add(401, 1, {strParam("Cancel branch")});
+        add(0, 1, {});
+        add(404, 0, {});
+        add(0, 0, {});
+        game::Interpreter interp;
+        interp.g = &g;
+        interp.setup(std::move(cmds), 0, 0);
+        for (int i = 0; i < 200 && interp.running; ++i) interp.update();
+        bool found = false;
+        for (const std::string &line : g.transcript)
+            if (line == want) found = true;
+        check(found && !interp.running, what);
+        check(g.choiceQueue.empty(), what + " (answer used once)");
+    };
+    runPage(5, 4, "Cancel branch", "choice cancel: when cancel runs the 403 branch");
+    runPage(5, 1, "No branch", "choice cancel: answer 1 runs the second 402 branch");
+    runPage(2, 4, "No branch", "choice cancel: scripted cancel maps to cancel type 2");
+    runPage(0, 0, "Yes branch", "choice cancel: answer 0 still runs the first 402 branch");
+    g.interactive = false;
+    if (g_failures == before) std::cout << "ok   choice cancel\n";
+}
+
+void testDebugWarpGraphic(const std::string &fixture) {
+    int before = g_failures;
+    std::string error;
+    game::Game g;
+    check(startGame(g, fixture, error), "debug warp graphic: load fixture: " + error);
+    g.quiet = true;
+
+    // A move route graphic (Change Graphic on the player) survives a warp.
+    g.playerMv.hasGraphic = true;
+    g.playerMv.graphicName = "hero";
+    g.playerMv.graphicIndex = 3;
+    check(g.debugWarp(10), "debug warp graphic: warp with move route sheet");
+    check(g.playerMv.hasGraphic && g.playerMv.graphicName == "hero" &&
+              g.playerMv.graphicIndex == 3,
+          "debug warp graphic: player move route sheet is kept");
+
+    // Without a move route sheet and with actor 1's empty sheet (the real
+    // Actors.rvdata state), the leader falls back to the intro sheet "01".
+    g.playerMv = game::MoveState{};
+    const int leaderId = g.party.empty() ? 1 : g.party[0];
+    check(leaderId > 0 && leaderId < static_cast<int>(g.db.actors.size()),
+          "debug warp graphic: leader actor exists");
+    if (leaderId > 0 && leaderId < static_cast<int>(g.db.actors.size())) {
+        g.db.actors[leaderId].characterName.clear();
+        g.db.actors[leaderId].characterIndex = 0;
+    }
+    check(g.debugWarp(9), "debug warp graphic: warp without a sheet");
+    const rpg::Actor *leader = g.db.actor(leaderId);
+    check(leader && leader->characterName == "01" && leader->characterIndex == 0,
+          "debug warp graphic: empty leader sheet gets the fallback sheet 01");
+
+    // An existing actor sheet is left alone.
+    g.playerMv = game::MoveState{};
+    if (leaderId > 0 && leaderId < static_cast<int>(g.db.actors.size())) {
+        g.db.actors[leaderId].characterName = "13";
+        g.db.actors[leaderId].characterIndex = 2;
+    }
+    check(g.debugWarp(10), "debug warp graphic: warp with actor sheet");
+    leader = g.db.actor(leaderId);
+    check(leader && leader->characterName == "13" && leader->characterIndex == 2,
+          "debug warp graphic: actor sheet is kept");
+    check(!g.playerMv.hasGraphic, "debug warp graphic: no override for an actor sheet");
+    if (g_failures == before) std::cout << "ok   debug warp graphic\n";
+}
+
 } // namespace
 
 int main(int argc, char **argv) {
@@ -354,6 +491,8 @@ int main(int argc, char **argv) {
     testMapEviction(fixture);
     testEventIndex(fixture);
     testListSharing(fixture);
+    testChoiceCancel(fixture);
+    testDebugWarpGraphic(fixture);
     if (g_failures != 0) {
         std::cerr << "game tests: " << g_failures << " failed\n";
         return 1;

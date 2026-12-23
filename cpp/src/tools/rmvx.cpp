@@ -36,7 +36,7 @@ static void usage(const char *prog) {
         "  --frames N       run N frames with no input, then stop\n"
         "  --keys wwaddee    scripted keys (w/a/s/d move, e action)\n"
         "  --trace          print every executed event command\n"
-        "  --choices a,b,c  answers for the next choices (0-based)\n"
+        "  --choices a,b,c  answers for the next choices (0-based; 4 = Cancel)\n"
         "  --info           print database summary and exit\n"
         "  --events         list events on the current map and exit\n"
         "  --view           print the map view\n"

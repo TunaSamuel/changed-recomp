@@ -187,7 +187,10 @@ Controllers can do every action without a keyboard. Hold B returns to the
 title, Y + LB opens the guide book, Y + RB toggles the grid, hold LT loads
 the latest save, and hold RT starts wild beat. F1 -> Controller map shows
 this list inside the game. In Player name, A confirms and B cancels. In
-Controls, B cancels a key rebind that is waiting for a key.
+Controls, B cancels a key rebind that is waiting for a key. In a choice,
+Cancel selects the cancel option when Show Choices allows cancel (parameter 1
+is not 0); this includes the When Cancel branch. Cancel does nothing when the
+choice disallows it.
 
 On a Steam Deck, Steam Input shows the built-in controls as a virtual
 gamepad. SDL2 2.30.9 and newer hide that virtual gamepad from programs that
@@ -403,7 +406,7 @@ rmvx . --info               database summary
 rmvx . --map 1 --events     events on map 1
 rmvx . --frames 300         run 300 frames
 rmvx . --keys "wwse"        scripted keys (for tests and replays)
-rmvx . --choices 0,1        answers for the next choices
+rmvx . --choices 0,1        answers for the next choices (4 = Cancel)
 rmvx . --trace              print every executed event command
 rmvx . --assets             read all referenced graphics and sounds, then report
 rmvx . --assets-dir DIR     take Graphics/ and Audio/ from another folder
@@ -433,10 +436,13 @@ sound), pages that hit the 20,000-command limit (stuck loops), pages still
 running after `--sweep-frames`, missing map files and command codes used by
 the game data that never executed. It exits with status 1 on any failure. `--map N` sweeps one map,
 and `--sweep-frames N` changes the 120-frame limit per page. The sweep keeps
-each page isolated, so switches do not start other events. Code 403 (When
-Cancel) is reported as not executed on the real game data: Whiteout's choice
-window does not cancel a choice yet, so a cancel branch cannot run. `--dump
-FILE` writes the database as JSON for comparing game versions.
+each page isolated, so switches do not start other events. Choices are
+auto-answered with answer 0, so the default sweep does not reach either
+real-game 403 (When Cancel) body: map 52's answer-0 branch skips the loop,
+and map 123 event 9 page 2 stalls before its choice in the current data.
+Code 403 runs when a player cancels a choice that allows cancel (`rmvx .
+--choices 4` scripts a cancel). `--dump FILE` writes the database as JSON
+for comparing game versions.
 
 `--translation-json FILE` lists every text string stored in the game data,
 in order, and writes a JSON file with an empty `translation` field for each

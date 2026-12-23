@@ -1585,7 +1585,9 @@ int main(int argc, char **argv) {
                 } else if (g.choiceBox.active) {
                     if (isPressed(platform::Action::Up)) g.moveChoice(-1);
                     if (isPressed(platform::Action::Down)) g.moveChoice(1);
-                    if (isPressed(platform::Action::Ok)) g.acceptChoice();
+                    // Window_Message#input_choice checks Cancel before Ok.
+                    if (isPressed(platform::Action::Cancel)) g.cancelChoice();
+                    else if (isPressed(platform::Action::Ok)) g.acceptChoice();
                 } else if (isPressed(platform::Action::Ok)) {
                     g.acceptMessage();
                 }

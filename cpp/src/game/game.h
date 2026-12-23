@@ -470,6 +470,9 @@ struct Game {
         std::vector<std::string> options;
         int cursor = 0;
         int result = -1;
+        // Show Choices parameter 1: 0 = no cancel, 1..4 = that choice,
+        // 5 = the When Cancel (403) branch (Window_Message passes 4).
+        int cancelType = 0;
     } choiceBox;
     bool messageOpen() const { return messageBox.active || choiceBox.active; }
     bool showMessage(const std::vector<std::string> &lines, const std::string &face = "",
@@ -478,7 +481,8 @@ struct Game {
     void acceptMessage();
     void moveChoice(int delta);
     void acceptChoice();
-    bool choose(const std::vector<std::string> &options, int &answer);
+    void cancelChoice();
+    bool choose(const std::vector<std::string> &options, int &answer, int cancelType = 0);
 
     // Screen effects and pictures (commands 221-225, 231-236). They change
     // the state drawn by the client and advance each frame in update().
@@ -584,7 +588,7 @@ struct Game {
 
     std::string formatText(const std::string &text) const;
     void message(const std::string &text);
-    void choice(const std::vector<std::string> &options, int &answer);
+    void choice(const std::vector<std::string> &options, int &answer, int cancelType = 0);
     void script(const std::string &code, Interpreter *interp = nullptr);
 
     bool passable(int x, int y, int flag = 1) const;

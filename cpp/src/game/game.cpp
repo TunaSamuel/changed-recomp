@@ -504,7 +504,7 @@ bool Interpreter::execute() {
                 for (auto &o : arr->items)
                     if (o && o->type == Value::STR) options.push_back(o->s);
             int answer = 0;
-            g->choice(options, answer);
+            g->choice(options, answer, ch.i(1, 0));
             branch[ch.indent] = answer;
             return true;   // continue at index+1 => the 402 line
         }
@@ -526,7 +526,8 @@ bool Interpreter::execute() {
             for (auto &o : arr->items)
                 if (o && o->type == Value::STR) options.push_back(o->s);
         int answer = 0;
-        if (!g->choose(options, answer)) return false;   // waiting for the player
+        int cancelType = c.i(1, 0);
+        if (!g->choose(options, answer, cancelType)) return false;   // waiting for the player
         branch[indent] = answer;
         return true;
     }
@@ -1792,7 +1793,29 @@ static const rpg::EventPage *debugPickPage(const rpg::EventData &data, int &page
 bool Game::debugWarp(int targetMap) {
     const rpg::MapData *m = db.map(targetMap);
     if (!m) return false;
+    // Keep the player's visible sheet: actor 1 starts with an empty
+    // character_name in the data, and the intro or a transfur can set the
+    // sheet through a move route (Change Graphic) instead.
+    const bool hadGraphic = playerMv.hasGraphic && !playerMv.graphicName.empty();
+    const std::string graphicName = playerMv.graphicName;
+    const int graphicIndex = playerMv.graphicIndex;
     resetTransientState();
+    if (hadGraphic) {
+        playerMv.hasGraphic = true;
+        playerMv.graphicName = graphicName;
+        playerMv.graphicIndex = graphicIndex;
+    } else {
+        // Same fallback as a direct --map start: without the intro, actor 1
+        // has no sheet, so the player would be invisible.
+        const int leaderId = party.empty() ? 1 : party[0];
+        if (leaderId > 0 && leaderId < static_cast<int>(db.actors.size())) {
+            rpg::Actor &leader = db.actors[leaderId];
+            if (leader.characterName.empty()) {
+                leader.characterName = "01";
+                leader.characterIndex = 0;
+            }
+        }
+    }
     needRefresh = false;
     quit = false;
     returnedToTitle = false;
@@ -2639,20 +2662,29 @@ void Game::message(const std::string &text) {
     std::fflush(stdout);
 }
 
-void Game::choice(const std::vector<std::string> &options, int &answer) {
+void Game::choice(const std::vector<std::string> &options, int &answer, int cancelType) {
     for (size_t i = 0; i < options.size(); ++i) {
         std::string line = "  [" + std::to_string(i + 1) + "] " + options[i];
         transcript.push_back(line);
         if (!quiet) std::printf("%s\n", line.c_str());
     }
+    int picked;
     if (!choiceQueue.empty()) {
-        answer = choiceQueue.front();
+        picked = choiceQueue.front();
         choiceQueue.erase(choiceQueue.begin());
     } else {
-        answer = defaultChoice;
+        picked = defaultChoice;
     }
-    if (!options.empty())
-        answer = std::max(0, std::min<int>(answer, static_cast<int>(options.size()) - 1));
+    // 4 is the scripted/pressed Cancel key: it selects the listed cancel
+    // choice when one is set (Window_Message passes cancel_type - 1), or the
+    // When Cancel branch (4) when cancel_type is 5.
+    if (picked == 4 && cancelType > 0) {
+        answer = cancelType - 1;
+    } else {
+        answer = picked;
+        if (!options.empty())
+            answer = std::max(0, std::min<int>(answer, static_cast<int>(options.size()) - 1));
+    }
     traceChoice(options, answer);
 }
 
@@ -4708,9 +4740,16 @@ void Game::acceptChoice() {
     choiceBox.result = choiceBox.cursor;
 }
 
-bool Game::choose(const std::vector<std::string> &options, int &answer) {
+void Game::cancelChoice() {
+    if (!choiceBox.active) return;
+    // Window_Message#input_choice ignores Cancel when cancel_type is 0.
+    if (choiceBox.cancelType <= 0) return;
+    choiceBox.result = choiceBox.cancelType - 1;
+}
+
+bool Game::choose(const std::vector<std::string> &options, int &answer, int cancelType) {
     if (!interactive) {
-        choice(options, answer);
+        choice(options, answer, cancelType);
         return true;
     }
     if (!choiceBox.active) {
@@ -4719,6 +4758,7 @@ bool Game::choose(const std::vector<std::string> &options, int &answer) {
         for (const std::string &o : options) choiceBox.options.push_back(formatText(o));
         choiceBox.cursor = 0;
         choiceBox.result = -1;
+        choiceBox.cancelType = cancelType;
         if (options.empty()) {
             // Number input has no list to pick from: use the default.
             answer = defaultChoice;
@@ -4728,7 +4768,9 @@ bool Game::choose(const std::vector<std::string> &options, int &answer) {
         }
     }
     if (choiceBox.result < 0) return false;
-    answer = std::max(0, std::min<int>(choiceBox.result, static_cast<int>(choiceBox.options.size()) - 1));
+    // A normal answer is the cursor (0..n-1). Cancel already turned into
+    // cancelType - 1 when it was pressed, which can be 4 for When Cancel.
+    answer = std::max(0, choiceBox.result);
     traceChoice(options, answer);
     choiceBox = ChoiceState{};
     return true;
