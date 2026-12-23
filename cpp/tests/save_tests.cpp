@@ -844,22 +844,25 @@ void testSaveCountCache(const std::string &fixture, const fs::path &tmp) {
     auto bump = [&]() {
 #ifdef _WIN32
         // std::filesystem cannot write a folder time on Windows, and folder
-        // times can have one-second resolution, so move it with Win32.
+        // times can have one-second resolution, so move it with Win32. Each
+        // call uses a new future time so the seconds always differ, even when
+        // both calls fall in the same second.
+        static unsigned steps = 0;
         const std::wstring wide(saveDir.begin(), saveDir.end());
         HANDLE dir = CreateFileW(wide.c_str(), FILE_WRITE_ATTRIBUTES,
                                  FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
                                  nullptr, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, nullptr);
         if (dir == INVALID_HANDLE_VALUE) return;
+        FILETIME nowFt;
+        GetSystemTimeAsFileTime(&nowFt);
+        ULARGE_INTEGER ticks;
+        ticks.LowPart = nowFt.dwLowDateTime;
+        ticks.HighPart = nowFt.dwHighDateTime;
+        ticks.QuadPart += (10ULL + 10ULL * steps++) * 10000000ULL;
         FILETIME ft;
-        if (GetFileTime(dir, nullptr, nullptr, &ft)) {
-            ULARGE_INTEGER ticks;
-            ticks.LowPart = ft.dwLowDateTime;
-            ticks.HighPart = ft.dwHighDateTime;
-            ticks.QuadPart += 2ULL * 10000000ULL;
-            ft.dwLowDateTime = ticks.LowPart;
-            ft.dwHighDateTime = ticks.HighPart;
-            SetFileTime(dir, nullptr, nullptr, &ft);
-        }
+        ft.dwLowDateTime = ticks.LowPart;
+        ft.dwHighDateTime = ticks.HighPart;
+        SetFileTime(dir, nullptr, nullptr, &ft);
         CloseHandle(dir);
 #else
         std::error_code timeEc;
