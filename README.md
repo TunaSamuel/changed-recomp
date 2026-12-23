@@ -3,7 +3,8 @@
 [![CI (Linux)](https://img.shields.io/github/actions/workflow/status/TunaSamuel/changed-recomp/ci.yml?branch=main&style=for-the-badge&label=ci%20%28linux%29)](https://github.com/TunaSamuel/changed-recomp/actions/workflows/ci.yml)
 [![CI (Windows)](https://img.shields.io/github/actions/workflow/status/TunaSamuel/changed-recomp/windows.yml?branch=main&style=for-the-badge&label=ci%20%28windows%29)](https://github.com/TunaSamuel/changed-recomp/actions/workflows/windows.yml)
 [![Latest release](https://img.shields.io/github/v/release/TunaSamuel/changed-recomp?style=for-the-badge&label=latest%20release)](https://github.com/TunaSamuel/changed-recomp/releases/latest)
-[![Downloads](https://img.shields.io/github/downloads/TunaSamuel/changed-recomp/total?style=for-the-badge&logo=github&label=downloads)](https://github.com/TunaSamuel/changed-recomp/releases)
+[![Windows downloads](https://img.shields.io/github/downloads/TunaSamuel/changed-recomp/changed-native-windows-x64.zip?style=for-the-badge&logo=github&label=windows%20downloads&displayAssetName=false)](https://github.com/TunaSamuel/changed-recomp/releases)
+[![Linux downloads](https://img.shields.io/github/downloads/TunaSamuel/changed-recomp/changed-native-linux-x64.zip?style=for-the-badge&logo=github&label=linux%20downloads&displayAssetName=false)](https://github.com/TunaSamuel/changed-recomp/releases)
 [![Stars](https://img.shields.io/github/stars/TunaSamuel/changed-recomp?style=for-the-badge&logo=github&label=stars)](https://github.com/TunaSamuel/changed-recomp/stargazers)
 
 [![Windows x64](https://img.shields.io/badge/Windows%20x64-supported-0078D6?style=for-the-badge&logo=windows&logoColor=white)](#download-and-play)
