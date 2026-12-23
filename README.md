@@ -121,6 +121,10 @@ layout. The full input table and the other settings are in
 - Whiteout uses its own save format with backups. It still reads original
   saves and can convert them.
 - It implements only the RPG Maker VX features that *Changed-special* uses.
+  In theory Whiteout could support other fangames made in RPG Maker VX as
+  well, but they are not tested. They only work if they do not rely on
+  features Whiteout leaves out (such as battles or custom scripts), and
+  official support may arrive later.
 
 The [technical reference](cpp/TECHNICAL.md) has the full list of differences.
 
