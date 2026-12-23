@@ -16,6 +16,16 @@
 #include <string>
 #include <vector>
 
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+#endif
+
 #include "asset/asset.h"
 #include "asset/png_write.h"
 #include "game/game.h"
@@ -832,9 +842,30 @@ void testSaveCountCache(const std::string &fixture, const fs::path &tmp) {
     // External file changes update the folder time, so the cached count refreshes.
     check(writeBytes(g.savePath(1), "external"), "count cache: add external save");
     auto bump = [&]() {
+#ifdef _WIN32
+        // std::filesystem cannot write a folder time on Windows, and folder
+        // times can have one-second resolution, so move it with Win32.
+        const std::wstring wide(saveDir.begin(), saveDir.end());
+        HANDLE dir = CreateFileW(wide.c_str(), FILE_WRITE_ATTRIBUTES,
+                                 FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                                 nullptr, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, nullptr);
+        if (dir == INVALID_HANDLE_VALUE) return;
+        FILETIME ft;
+        if (GetFileTime(dir, nullptr, nullptr, &ft)) {
+            ULARGE_INTEGER ticks;
+            ticks.LowPart = ft.dwLowDateTime;
+            ticks.HighPart = ft.dwHighDateTime;
+            ticks.QuadPart += 2ULL * 10000000ULL;
+            ft.dwLowDateTime = ticks.LowPart;
+            ft.dwHighDateTime = ticks.HighPart;
+            SetFileTime(dir, nullptr, nullptr, &ft);
+        }
+        CloseHandle(dir);
+#else
         std::error_code timeEc;
         auto t = fs::last_write_time(saveDir, timeEc);
         if (!timeEc) fs::last_write_time(saveDir, t + std::chrono::seconds(2), timeEc);
+#endif
     };
     bump();
     check(g.countSaves() == 3, "count cache: external save is counted");
