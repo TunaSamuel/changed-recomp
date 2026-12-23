@@ -281,8 +281,9 @@ folder and the parent of the program folder. It saves the data folder in:
 The crash log is next to the settings file:
   %APPDATA%\ChangedNative\crash.log
 
-Whiteout installs a crash log at startup. On Windows, the log records failed
-checks and terminate calls. Hardware crashes do not write a report yet.
+Whiteout installs a crash log at startup. The log records failed checks,
+terminate calls and unhandled exceptions such as access violations, with a
+stack trace that gives the module and offset of each frame.
 
 Saves and player name
 ---------------------
@@ -360,9 +361,6 @@ Known limits in this build
 - This build is only for Changed-special. Menus, shops, name input, battle,
   game over, timer, vehicles and encounters are not included because the
   game's data never uses them.
-- On Windows, hardware crashes (for example an access violation) do not
-  write a report yet. The crash log records failed checks and terminate
-  calls.
 
 Reporting bugs
 --------------

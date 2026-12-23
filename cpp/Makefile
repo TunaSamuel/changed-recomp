@@ -15,6 +15,17 @@ HAVE_SDL2 := 0
 else
 HAVE_SDL2 := 1
 CPPFLAGS += $(SDL2_CFLAGS)
+# Every program here has its own main() and calls SDL_SetMainReady() where it
+# needs SDL. Without this, SDL2.h renames main to a C-linkage SDL_main on
+# Windows, which does not match main() with no arguments in the SDL tests.
+CPPFLAGS += -DSDL_MAIN_HANDLED
+endif
+
+# The Windows crash handler reads unwind data and symbols through DbgHelp.
+# MinGW triples contain "mingw" or (LLVM MinGW) "windows".
+TARGET_TRIPLE := $(shell $(CXX) -dumpmachine 2>/dev/null)
+ifneq (,$(findstring mingw,$(TARGET_TRIPLE))$(findstring windows,$(TARGET_TRIPLE)))
+CLIENT_LIBS += -ldbghelp
 endif
 
 LIB_SRC := src/rgss/marshal.cpp src/rgss/inflate.cpp src/asset/asset.cpp src/asset/png_write.cpp \
@@ -70,7 +81,7 @@ $(BUILD)/parity: $(BUILD)/tools/parity.o $(LIB_OBJ)
 	$(CXX) $(CXXFLAGS) $^ -o $@
 
 $(BUILD)/changed: $(CLIENT_OBJ) $(LIB_OBJ)
-	$(CXX) $(CXXFLAGS) $^ $(SDL2_LIBS) -o $@
+	$(CXX) $(CXXFLAGS) $^ $(SDL2_LIBS) $(CLIENT_LIBS) -o $@
 
 $(SAVE_TESTS): tests/save_tests.cpp $(LIB_OBJ) $(BUILD)/tools/translation.o
 	@mkdir -p $(dir $@)
@@ -119,10 +130,10 @@ test: all $(SAVE_TESTS) $(GAME_TESTS) $(PLAYTEST_TESTS) $(DASH_TESTS) $(SDL_TEST
 		SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy ./$(WINDOW_TESTS) && \
 		SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy ./$(RENDER_TESTS); \
 	fi
-	./tests/run_tests.sh
+	bash tests/run_tests.sh
 
 golden: all
-	./tests/run_tests.sh --update
+	bash tests/run_tests.sh --update
 
 clean:
 	rm -rf $(BUILD)

@@ -13,7 +13,7 @@ BIN=build/rmvx
 UPDATE=0
 [ "${1:-}" = "--update" ] && UPDATE=1
 
-if [ ! -x "$BIN" ]; then
+if [ ! -x "$BIN" ] && [ ! -x "$BIN.exe" ]; then
     echo "error: $BIN is missing. Run 'make' first." >&2
     exit 2
 fi

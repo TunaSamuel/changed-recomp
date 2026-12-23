@@ -8,7 +8,7 @@ permissions:
   contents: read
 
 jobs:
-  windows:
+  build:
     name: Build Windows x64
     runs-on: ubuntu-24.04
     env:
@@ -22,3 +22,112 @@ jobs:
           key: whiteout-deps-windows-${{ hashFiles('cpp/scripts/build-release-windows.sh') }}
       - name: Build Windows package
         run: bash cpp/scripts/build-release-windows.sh dist
+
+  test:
+    name: Test Windows x64
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: msys2 {0}
+    env:
+      CXXFLAGS: -std=c++17 -O2 -Wall -Wextra -Werror -Wno-unused-parameter
+      SDL2_VERSION: 2.30.10
+      SDL2_SHA256: 6e850e56fb9b82ece160ac7c804a7def5848eb1d2d37e75a75f70cb77b04952a
+    steps:
+      - name: Keep LF line endings
+        shell: bash
+        run: git config --global core.autocrlf input
+      - uses: actions/checkout@v4
+      - name: Install MSYS2 toolchain
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          install: make mingw-w64-ucrt-x86_64-gcc
+      - name: Download SDL2 and helper script
+        working-directory: cpp
+        run: |
+          mkdir -p build
+          curl -fL --retry 3 --retry-delay 2 -o build/sdl2-mingw.zip \
+            "https://github.com/libsdl-org/SDL/releases/download/release-$SDL2_VERSION/SDL2-devel-$SDL2_VERSION-mingw.zip"
+          echo "$SDL2_SHA256 *build/sdl2-mingw.zip" | sha256sum -c -
+          unzip -q build/sdl2-mingw.zip -d build/sdl2
+          SDL2_TREE="build/sdl2/SDL2-$SDL2_VERSION/x86_64-w64-mingw32"
+          SDL2_DIR="$(cd "$SDL2_TREE" && pwd -W)"
+          cat > build/sdl2-config <<EOF
+          #!/bin/sh
+          case "\$1" in
+            --cflags) echo "-I$SDL2_DIR/include/SDL2" ;;
+            --libs) echo "-L$SDL2_DIR/lib -lmingw32 -lSDL2main -lSDL2" ;;
+            --version) echo "$SDL2_VERSION" ;;
+            *) exit 1 ;;
+          esac
+          EOF
+          chmod +x build/sdl2-config
+          cp "$SDL2_TREE/bin/SDL2.dll" build/
+      - name: Build
+        working-directory: cpp
+        run: make all SDL2_CONFIG=build/sdl2-config
+      - name: Synthetic tests
+        working-directory: cpp
+        run: make test SDL2_CONFIG=build/sdl2-config
+      - name: RMVX data check
+        working-directory: cpp
+        run: |
+          ./build/rmvx tests/fixture --check | tee build/rmvx-check.log
+          grep -q "^  files: 7/7 decode" build/rmvx-check.log
+          grep -q "^  maps: 2/2 load" build/rmvx-check.log
+          grep -q "^ok: every data file decodes and every command code is known$" build/rmvx-check.log
+      - name: Headless client smoke test
+        working-directory: cpp
+        env:
+          SDL_VIDEODRIVER: dummy
+          SDL_AUDIODRIVER: dummy
+        run: |
+          # The synthetic fixture has an open map 9 start, so both scripted
+          # steps finish in 20 frames without any real game data.
+          ./build/changed --data tests/fixture --map 9 --x 4 --y 10 --keys dd --frames 20 \
+            --screenshot build/frame.png --config build/smoke.ini | tee build/client.log
+          test -s build/frame.png
+          grep -q "player: map 9 (6,10)" build/client.log
+          # The dummy display is 1024x768, too small for the 2x window, so a
+          # first run with no saved setting must start fullscreen.
+          grep -q "window: .*fullscreen" build/client.log
+      - name: Diagnostics smoke test
+        working-directory: cpp
+        env:
+          SDL_VIDEODRIVER: dummy
+          SDL_AUDIODRIVER: dummy
+        run: |
+          ./build/changed --diagnose --data tests/fixture --config build/smoke.ini | tee build/diagnose.log
+          grep -q "^platform: Windows$" build/diagnose.log
+          grep -q "^data: .*fixture$" build/diagnose.log
+          grep -q "^assets: " build/diagnose.log
+          grep -q "^font: " build/diagnose.log
+          grep -q "^game: loaded" build/diagnose.log
+          grep -q "^saves: " build/diagnose.log
+          grep -q "^audio: .*driver dummy" build/diagnose.log
+          grep -q "^video: driver dummy" build/diagnose.log
+          grep -qE "^controllers: [0-9]+" build/diagnose.log
+      - name: Crash and assertion tests
+        working-directory: cpp
+        run: |
+          rm -f build/crash.log
+          set +e
+          ./build/changed --data tests/fixture --crash-test --config build/crash.ini
+          crash_status=$?
+          ./build/changed --data tests/fixture --assert-test --config build/crash.ini
+          assert_status=$?
+          set -e
+          echo "crash status: $crash_status, assert status: $assert_status"
+          test $crash_status -ne 0
+          test $assert_status -ne 0
+          test -s build/crash.log
+          cat build/crash.log
+          grep -q "crash handler installed" build/crash.log
+          grep -q "EXCEPTION_ACCESS_VIOLATION (0xC0000005, writing address 0x0)" build/crash.log
+          grep -q "assertion failed" build/crash.log
+          grep -q "SIGABRT" build/crash.log
+          grep -q "stack trace:" build/crash.log
+          grep -qE "^  #0 .*changed\.exe" build/crash.log
+          test "$(grep -cE '^  #[0-9]+ ' build/crash.log)" -ge 4

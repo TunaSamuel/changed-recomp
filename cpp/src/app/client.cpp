@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cmath>
 #include <csignal>
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -61,6 +62,16 @@ void usage(const char *prog) {
         "                  LT hold load latest, RT hold wild beat, A/B/X/Y action/cancel/skip/dash\n",
         prog);
 }
+
+#if defined(_WIN32)
+// A bad write reaches the Windows crash handler as an access violation, just
+// like a real hardware crash. The volatile load stops the compiler from
+// folding the write away.
+void triggerAccessViolation() {
+    volatile int zero = 0;
+    *reinterpret_cast<volatile int *>(static_cast<std::intptr_t>(zero)) = 1;
+}
+#endif
 
 // A short test tone: 440 Hz, silence, 660 Hz, silence. It needs no game files
 // and proves that the mixer and the audio device work.
@@ -402,8 +413,13 @@ int main(int argc, char **argv) {
 
     platform::crash::install(crashPath);
     if (crashTest) {
+#if defined(_WIN32)
+        platform::crash::log("crash test: writing through a null pointer");
+        triggerAccessViolation();
+#else
         platform::crash::log("crash test: raising SIGSEGV");
         std::raise(SIGSEGV);
+#endif
     }
     if (assertTest) PORT_CHECK(false);
     if (!scaleSet && config.count("scale")) {

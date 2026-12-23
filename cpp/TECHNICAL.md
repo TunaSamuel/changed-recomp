@@ -62,7 +62,12 @@ package. It builds `changed.exe`, `rmvx.exe` and `parity.exe` with
 SDL2, and bundles `SDL2.dll` next to `changed.exe`. The console tools do not
 need `SDL2.dll`. The script checks that the client needs no compiler runtime DLLs
 and that the zip is valid. `.github/workflows/windows.yml` runs this build on
-every push and pull request. CI does not run the Windows programs.
+every push and pull request. A second job on `windows-latest` builds the same
+sources with MSYS2 MinGW-w64 GCC and runs the programs: the synthetic test
+suites, the `rmvx` data check on the fixture, a headless client smoke test with
+the dummy video and audio drivers, `--diagnose`, and the `--crash-test` and
+`--assert-test` crash log checks. It uses the same SDL2 2.30.10 MinGW package
+as the release build.
 
 ### Linux x64 build
 
@@ -350,11 +355,15 @@ audio file from your copy.
 
 ## Crash log and diagnostics
 
-Whiteout installs a crash log at startup. A fatal signal or failed assertion
-writes a report with a backtrace, then stops with a non-zero status. The log
-is `crash.log` next to the settings file, for example
-`~/.config/changed/crash.log`. `--crash-test` and `--assert-test` test the
-handler and are not needed for normal play.
+Whiteout installs a crash log at startup. On Linux, a fatal signal or failed
+assertion writes a report with a backtrace, then stops with a non-zero status.
+On Windows, the same report is written for a fatal signal, a failed assertion
+and an unhandled exception such as an access violation. Its stack trace gives
+the module and offset of each frame, plus function names and source lines
+when symbols are available. The log is `crash.log` next to the settings file:
+`~/.config/changed/crash.log` on Linux or `%APPDATA%\ChangedNative\crash.log`
+on Windows. `--crash-test` and `--assert-test` test the handler and are not
+needed for normal play.
 
 `--diagnose` prints the platform, paths, video and audio drivers, game data
 status, save folder and controller count, then exits. It is the first thing
@@ -520,10 +529,13 @@ the synthetic and window smoke tests with memory and undefined-behaviour
 checks. The workflow is in `.github/workflows/ci.yml`.
 
 `.github/workflows/windows.yml` cross-compiles the Windows package on Ubuntu
-for every push and pull request. It checks the package contents but does not
-run the Windows programs. `.github/workflows/release.yml` builds both release
-packages when a `v*` tag is pushed, creates the GitHub Release, and writes and
-checks the SHA-256 table in its notes.
+for every push and pull request and checks the package contents. A second job
+on `windows-latest` builds with MSYS2 MinGW-w64 and SDL2 2.30.10, then runs
+`make test`, `rmvx tests/fixture --check`, the headless client smoke test with
+the dummy drivers, `--diagnose`, and the crash and assertion log tests.
+`.github/workflows/release.yml` builds both release packages when a `v*` tag
+is pushed, creates the GitHub Release, and writes and checks the SHA-256 table
+in its notes.
 
 ## Status
 
