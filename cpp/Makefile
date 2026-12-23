@@ -74,7 +74,7 @@ $(BUILD)/extract_scripts: $(BUILD)/tools/extract_scripts.o $(BUILD)/rgss/marshal
 	$(CXX) $(CXXFLAGS) $^ -o $@
 
 $(BUILD)/rmvx: $(BUILD)/tools/rmvx.o $(BUILD)/tools/dump.o $(BUILD)/tools/check.o \
-              $(BUILD)/tools/translation.o $(LIB_OBJ)
+              $(BUILD)/tools/sweep.o $(BUILD)/tools/translation.o $(LIB_OBJ)
 	$(CXX) $(CXXFLAGS) $^ -o $@
 
 $(BUILD)/parity: $(BUILD)/tools/parity.o $(LIB_OBJ)
@@ -120,6 +120,14 @@ check: all
 		echo "check: skipped (no game data; set RMVX_GAME_DIR to your own copy)"; \
 	fi
 
+# Runs every event page and common event in a clean state. Needs a game copy.
+sweep: all
+	@if [ -f "$${RMVX_GAME_DIR:-..}/System.rvdata" ]; then \
+		./build/rmvx "$${RMVX_GAME_DIR:-..}" --sweep; \
+	else \
+		echo "sweep: skipped (no game data; set RMVX_GAME_DIR to your own copy)"; \
+	fi
+
 test: all $(SAVE_TESTS) $(GAME_TESTS) $(PLAYTEST_TESTS) $(DASH_TESTS) $(SDL_TESTS)
 	./$(SAVE_TESTS) tests/fixture
 	./$(GAME_TESTS) tests/fixture
@@ -130,6 +138,9 @@ test: all $(SAVE_TESTS) $(GAME_TESTS) $(PLAYTEST_TESTS) $(DASH_TESTS) $(SDL_TEST
 		SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy ./$(WINDOW_TESTS) && \
 		SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy ./$(RENDER_TESTS); \
 	fi
+	./$(BUILD)/rmvx tests/fixture --sweep > $(BUILD)/sweep.log
+	cat $(BUILD)/sweep.log
+	grep -q "56/56 command codes in the game executed (56 known)$$" $(BUILD)/sweep.log
 	bash tests/run_tests.sh
 
 golden: all
@@ -140,4 +151,4 @@ clean:
 
 -include $(wildcard $(BUILD)/*/*.d)
 
-.PHONY: all client clean check test golden
+.PHONY: all client clean check sweep test golden

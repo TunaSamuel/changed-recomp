@@ -501,6 +501,12 @@ S = days, M = 1-3 weeks, L = 3-6 weeks, XL = months.
 
 - **Data:** every `.rvdata` decodes; every command code is known; counts match.
 - **Traces:** replay scripts and diff state against golden traces.
+- **Replay verify:** `changed --replay FILE --verify` checks a replay against
+  the recording's trace and end step/frame counts and prints the first
+  difference (done).
+- **Sweep:** `rmvx <game> --sweep` runs every event page and common event in a
+  clean state and reports unknown codes, missing assets, stuck loops and
+  command codes that never ran (done).
 - **Rendering:** screenshot compare at 1x with a small tolerance.
 - **Saves:** round-trip original and new formats; corrupt-file tests.
 - **Assets:** generated PNG for each color type; WAV/OGG/MP3/MIDI; missing and

@@ -10,6 +10,7 @@
 #include <cstring>
 #include <filesystem>
 #include <map>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -41,12 +42,13 @@ void usage(const char *prog) {
         "  --scale N         window size factor (0 = fit the desktop)\n"
         "  --fullscreen      start fullscreen\n"
         "  --frames N        run N game steps, then exit (for tests)\n"
-        "  --fast            with --frames: run at full speed, no 60 Hz pacing\n"
+        "  --fast            run at full speed, no 60 Hz pacing (with --frames: stop after N)\n"
         "  --debug           start with the debug overlay (same as F3)\n"
         "  --diagnose        print environment, paths, drivers and exit\n"
         "  --keys STRING     scripted keys for tests: w/a/s/d, e = action, x = cancel, c = Ctrl\n"
         "  --record FILE     record inputs, seed, save slots and state trace (JSONL)\n"
         "  --replay FILE     play back a --record file\n"
+        "  --verify          with --replay: compare the result with the recording\n"
         "  --screenshot FILE save a frame as PNG\n"
         "  --audio-test      play a generated 2 s WAV tone on the SE channel\n"
         "  --sound FILE      play an audio file (WAV or OGG) on the SE channel\n"
@@ -333,7 +335,7 @@ int main(int argc, char **argv) {
     std::string screenshot, wavPath;
     bool saveConfig = true, fullscreen = false, fullscreenSet = false, vsync = true;
     bool audioTest = false, crashTest = false, assertTest = false, fast = false, startDebug = false;
-    bool diagnose = false;
+    bool diagnose = false, verifyReplay = false;
     bool scaleSet = false;
     int scale = 2, mapId = -1, startX = -1, startY = -1, frames = -1;
     unsigned seed = 12345;
@@ -360,6 +362,7 @@ int main(int argc, char **argv) {
         else if (a == "--keys") keys = next();
         else if (a == "--record") recordPath = next();
         else if (a == "--replay") replayPath = next();
+        else if (a == "--verify") verifyReplay = true;
         else if (a == "--screenshot") screenshot = next();
         else if (a == "--audio-test") audioTest = true;
         else if (a == "--wav" || a == "--sound") wavPath = next();
@@ -382,6 +385,10 @@ int main(int argc, char **argv) {
         std::fprintf(stderr, "changed: --replay cannot be combined with --keys\n");
         return 2;
     }
+    if (verifyReplay && replayPath.empty()) {
+        std::fprintf(stderr, "changed: --verify needs --replay FILE\n");
+        return 2;
+    }
 
     // The crash log sits next to the settings file, so it is easy to find.
     std::string crashPath = "crash.log";
@@ -398,6 +405,8 @@ int main(int argc, char **argv) {
     }
     playtest::ReplayData replay;
     const bool replayActive = !replayPath.empty();
+    const bool verifying = replayActive && verifyReplay;
+    std::ostringstream verifyTrace;
     if (replayActive) {
         std::string replayError;
         if (!playtest::loadReplay(replayPath, replay, replayError)) {
@@ -534,21 +543,25 @@ int main(int argc, char **argv) {
         if (mapId > 0) g.setupMap(mapId);
         g.placePlayer(startX >= 0 ? startX : g.playerX, startY >= 0 ? startY : g.playerY);
     }
-    if (recording) {
-        playtest::RecordHeader header;
-        header.seed = g.randomSeed;
-        header.directStart = directStart;
-        header.mapId = directStart ? g.mapId : 0;
-        header.x = directStart ? g.playerX : 0;
-        header.y = directStart ? g.playerY : 0;
-        header.saveSlot = g.latestSaveSlot(false);
-        header.saveCount = g.countSaves();
-        header.saveDir = g.saveDir;
-        header.playerName = g.playerName;
-        header.guideMode = guideMode;
-        recorder.writeHeader(header);
+    if (recording || verifying) {
+        if (recording) {
+            playtest::RecordHeader header;
+            header.seed = g.randomSeed;
+            header.directStart = directStart;
+            header.mapId = directStart ? g.mapId : 0;
+            header.x = directStart ? g.playerX : 0;
+            header.y = directStart ? g.playerY : 0;
+            header.saveSlot = g.latestSaveSlot(false);
+            header.saveCount = g.countSaves();
+            header.saveDir = g.saveDir;
+            header.playerName = g.playerName;
+            header.guideMode = guideMode;
+            recorder.writeHeader(header);
+            g.traceOut = &recorder.stream();
+        } else {
+            g.traceOut = &verifyTrace;
+        }
         g.traceJson = true;
-        g.traceOut = &recorder.stream();
         if (directStart) g.traceMap();
     }
 
@@ -668,6 +681,8 @@ int main(int argc, char **argv) {
     long long currentRecordStep = 0;
     auto recordScene = [&](const std::string &action, int slot) {
         if (recording) recorder.writeScene(currentRecordStep, g.frameCount, action, slot);
+        else if (verifying)
+            verifyTrace << playtest::sceneLine(currentRecordStep, g.frameCount, action, slot) << '\n';
     };
     auto enterTitle = [&]() {
         mapSnapshot.clear();
@@ -822,7 +837,7 @@ int main(int argc, char **argv) {
         screen = Screen::Map;
     };
     if (screen == Screen::Title) enterTitle();
-    if (recording) g.traceState("start");
+    if (recording || verifying) g.traceState("start");
 
     // The test tone starts after the title setup: enterTitle() (setting up
     // the title screen) stops every channel, which used to cut off the
@@ -1259,7 +1274,9 @@ int main(int argc, char **argv) {
         int steps = 0;
         if (!settingsOpen && debugPage == DebugPage::Closed && !naming && !namingFrame) {
             if (fast) {
-                steps = (frames >= 0 && fastSteps < static_cast<unsigned long long>(frames)) ? 1 : 0;
+                // Full speed: one step per loop, up to --frames when given. A
+                // replay without --frames still ends at the recorded end step.
+                steps = (frames < 0 || fastSteps < static_cast<unsigned long long>(frames)) ? 1 : 0;
             } else {
                 steps = clock.advance();
             }
@@ -1867,6 +1884,20 @@ int main(int argc, char **argv) {
                     replay.header.directStart ? "direct" : "title", replay.header.saveSlot,
                     stepCounter);
     }
+    int exitCode = 0;
+    if (verifying) {
+        g.traceState("end");
+        g.traceOut = nullptr;
+        g.traceJson = false;
+        playtest::ReplayVerifyResult check =
+            playtest::verifyReplayTrace(replay, verifyTrace.str(), stepCounter, g.frameCount);
+        if (check.ok) {
+            std::printf("replay verify: ok (%s)\n", check.report.c_str());
+        } else {
+            std::fprintf(stderr, "replay verify: FAILED\n%s\n", check.report.c_str());
+            exitCode = 1;
+        }
+    }
     std::printf("player: map %d (%d,%d)\n", g.mapId, g.playerX, g.playerY);
     if (audioOpen) std::printf("audio: mixed %llu frames\n", audio.mixedFrames());
     std::printf("ran %llu steps\n", stepsDone());
@@ -1876,5 +1907,5 @@ int main(int argc, char **argv) {
                 static_cast<int>(scene.textureCount()), scene.textureBytes() / 1048576.0,
                 scene.dynamicBytes() / 1048576.0, scene.textureLoads(), scene.textureEvictions(),
                 static_cast<int>(scene.glyphCount()));
-    return 0;
+    return exitCode;
 }

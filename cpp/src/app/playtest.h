@@ -70,12 +70,34 @@ struct ReplayData {
     std::map<long long, InputMasks> inputs;
     long long endSteps = -1;
     int endFrames = -1;
+    // Trace and scene lines (map/cmd/text/choice/script/state/scene) stored in
+    // the recording, in order. The replay verifier compares a new run with
+    // these lines.
+    std::vector<std::string> traceLines;
     InputMasks at(long long step) const;
 };
 
-// Reads a recording file. Trace lines (map/cmd/text/choice/script/state/scene)
-// are allowed and ignored here.
+// Reads a recording file. Input lines drive the replay; trace lines are kept
+// in traceLines for --replay --verify.
 bool loadReplay(const std::string &path, ReplayData &out, std::string &error);
+
+// Formats one scene line, exactly as the recorder writes it (used by the
+// recorder and by the replay verifier's scene lines).
+std::string sceneLine(long long step, int frame, const std::string &action, int slot);
+
+struct ReplayVerifyResult {
+    bool ok = false;
+    long long matched = 0;   // trace lines that matched before a difference
+    std::string report;      // one line on success, or the first difference
+};
+
+// Compares the trace lines and end state produced by a replay run with the
+// trace lines, recording_end steps and frames stored in the recording. The
+// report names the first difference: a changed line, a missing or extra line,
+// or a step or frame count mismatch.
+ReplayVerifyResult verifyReplayTrace(const ReplayData &recording,
+                                     const std::string &actualTrace, long long steps,
+                                     int frames);
 
 struct InputHistoryEntry {
     long long step = 0;

@@ -147,10 +147,12 @@ this can reduce input lag, but it can also look uneven or tear.
 Playtest recording, replay and bug reports
 ------------------------------------------
 --record FILE writes inputs by step, the seed, save slots and the state and
-event trace as JSONL; --replay FILE plays the recording back. The header sets
-the seed, start mode, player name and guide mode. For recordings that use
-saves, run with the same --data and --save-dir. --replay cannot be combined
-with --keys or --record.
+event trace as JSONL; --replay FILE plays the recording back. Add --verify to
+compare the replay with the recording: every trace line and the end step and
+frame counts must match, or it prints the first difference and exits with
+status 1. The header sets the seed, start mode, player name and guide mode.
+For recordings that use saves, run with the same --data and --save-dir.
+--replay cannot be combined with --keys or --record.
 
 Press F8 during play to write a bug report to the next free report-N.txt and
 print its path. It holds recent input, game state, transfer and timing
@@ -170,13 +172,14 @@ Useful options
   --fullscreen      Start fullscreen
   --seed N          Set the random seed (default 12345)
   --frames N        Run N game steps, then exit (for tests)
-  --fast            With --frames: no 60 Hz wait (for tests)
+  --fast            Run at full speed, no 60 Hz wait (with --frames N: stop after N)
   --debug           Start with the debug overlay (same as F3)
   --diagnose        Print paths, drivers, game data and saves, then exit
   --keys STRING     Scripted keys for tests: w/a/s/d, W/A/S/D dash,
                     e = action, x = cancel, c = Ctrl
   --record FILE     Record inputs, seed, saves and state trace (JSONL)
   --replay FILE     Play back a --record file
+  --verify          With --replay: compare with the recording and exit 1 on a mismatch
   --screenshot FILE Save a frame as a PNG (with --frames N)
   --audio-test      Play a generated 2 second test tone
   --sound FILE      Play a WAV or OGG file on the SE channel
@@ -191,15 +194,18 @@ rmvx.exe (headless tool)
 ------------------------
 rmvx.exe has no window. It uses the same data and save code:
   rmvx.exe <game-folder> --check
+  rmvx.exe <game-folder> --sweep
   rmvx.exe <game-folder> --info
   rmvx.exe <game-folder> --convert-saves --save-dir <saves-folder>
   rmvx.exe <game-folder> --translation-json FILE
 
---check decodes every data file and checks every command code. --info prints
-a database summary. --translation-json FILE lists all title and event text
-from the game data and writes or updates a translation JSON. Run
-rmvx.exe <game-folder> --help for the other commands, such as --assets,
---dump, --trace-json and --seed.
+--check decodes every data file and checks every command code. --sweep runs
+every event page and common event in a clean state, and reports unknown
+codes, missing assets, stuck loops and command codes that never ran (exit
+status 1 on failure). --info prints a database summary. --translation-json
+FILE lists all title and event text from the game data and writes or updates
+a translation JSON. Run rmvx.exe <game-folder> --help for the other commands,
+such as --assets, --sweep-frames, --dump, --trace-json and --seed.
 
 Parity check with your original game (parity.exe)
 -------------------------------------------------

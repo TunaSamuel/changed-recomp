@@ -24,13 +24,20 @@ SDL2 install.
 
 ```
 make check      # decode every data file and check every command code
-make test       # synthetic tests, then the golden trace cases
+make sweep      # run every event page and common event in a clean state
+make test       # synthetic tests, fixture sweep, then the golden trace cases
 ```
 
-The synthetic tests need no game data. The golden cases use the copy in the
-parent of `cpp/` by default; set `RMVX_GAME_DIR=/path/to/game` to use another
-copy. Without one, the golden cases skip. See [tests/README.md](tests/README.md)
-for details.
+The synthetic tests need no game data. The sweep and the golden cases use the
+copy in the parent of `cpp/` by default; set `RMVX_GAME_DIR=/path/to/game` to
+use another copy. Without one, the sweep and the golden cases skip. See
+[tests/README.md](tests/README.md) for details.
+
+`make sweep` runs every event page and common event in a clean state and
+reports unknown codes, missing assets, stuck loops and command codes that
+never ran. Use `./build/changed --replay FILE --verify --fast` to check a
+recording against its trace and end counts; it exits 1 and prints the first
+difference on a mismatch.
 
 ## Release packages
 

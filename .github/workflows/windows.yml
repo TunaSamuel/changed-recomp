@@ -63,8 +63,8 @@ jobs:
         working-directory: cpp
         run: |
           ./build/rmvx tests/fixture --check | tee build/rmvx-check.log
-          grep -q "^  files: 7/7 decode" build/rmvx-check.log
-          grep -q "^  maps: 2/2 load" build/rmvx-check.log
+          grep -q "^  files: 8/8 decode" build/rmvx-check.log
+          grep -q "^  maps: 3/3 load" build/rmvx-check.log
           grep -q "^ok: every data file decodes and every command code is known$" build/rmvx-check.log
       - name: Headless client smoke test
         working-directory: cpp
@@ -81,6 +81,36 @@ jobs:
           # The dummy display is 1024x768, too small for the 2x window, so a
           # first run with no saved setting must start fullscreen.
           grep -q "window: .*fullscreen" build/client.log
+      - name: Replay verify smoke test
+        working-directory: cpp
+        env:
+          SDL_VIDEODRIVER: dummy
+          SDL_AUDIODRIVER: dummy
+        run: |
+          ./build/changed --data tests/fixture --map 9 --x 4 --y 10 --keys dddd --frames 30 --fast \
+            --record build/rec.jsonl --config build/verify.ini --no-save-config | tee build/rec.log
+          grep -q '"type":"recording_end"' build/rec.jsonl
+          ./build/changed --data tests/fixture --replay build/rec.jsonl --verify --fast \
+            --config build/verify.ini --no-save-config | tee build/verify.log
+          grep -q "replay verify: ok (3 trace lines, 30 steps, 30 frames match)" build/verify.log
+          # A recording of the choice event checks command, choice and text lines.
+          ./build/changed --data tests/fixture --map 11 --x 4 --y 2 --keys eee --frames 40 --fast \
+            --record build/rec-event.jsonl --config build/verify.ini --no-save-config
+          grep -q '"type":"choice"' build/rec-event.jsonl
+          grep -q '"type":"text"' build/rec-event.jsonl
+          ./build/changed --data tests/fixture --replay build/rec-event.jsonl --verify --fast \
+            --config build/verify.ini --no-save-config | tee build/verify-event.log
+          grep -q "replay verify: ok (9 trace lines, 40 steps, 40 frames match)" build/verify-event.log
+          # A changed input must fail with the first differing line.
+          sed 's/"Right"/"Left"/g' build/rec.jsonl > build/rec-bad.jsonl
+          set +e
+          ./build/changed --data tests/fixture --replay build/rec-bad.jsonl --verify --fast \
+            --config build/verify.ini --no-save-config > build/verify-bad.log 2>&1
+          bad_status=$?
+          set -e
+          test $bad_status -ne 0
+          grep -q "replay verify: FAILED" build/verify-bad.log
+          grep -q "line .* differs" build/verify-bad.log
       - name: Crash and assertion tests
         working-directory: cpp
         run: |

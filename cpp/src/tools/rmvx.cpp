@@ -19,6 +19,7 @@
 #include "check.h"
 #include "dump.h"
 #include "game/game.h"
+#include "sweep.h"
 #include "translation.h"
 
 // Headless runs have no Save screen: close the request so it does not hold
@@ -43,6 +44,8 @@ static void usage(const char *prog) {
         "  --assets-dir DIR read Graphics/ and Audio/ from DIR (a full game copy)\n"
         "  --probe FILE     decode one graphic or sound file and print what it is\n"
         "  --check          decode every data file and check every command code\n"
+        "  --sweep          run every event page and common event in a clean state\n"
+        "  --sweep-frames N frames each swept page may run (default 120)\n"
         "  --dump FILE      write maps, events, pages and commands as JSON ('-' = stdout)\n"
         "  --translation-json FILE\n"
         "                   list all game text in order and write/update a translation JSON\n"
@@ -241,7 +244,8 @@ int main(int argc, char **argv) {
     if (!fileExists(dir + "/System.rvdata") && fileExists(dir + "/Data/System.rvdata")) dir += "/Data";
     int mapId = -1, startX = -1, startY = -1, frames = -1;
     bool trace = false, info = false, listEvents = false, view = false, assetReport = false;
-    bool dataCheck = false, keysWait = false, convertSaves = false;
+    bool dataCheck = false, keysWait = false, convertSaves = false, sweep = false;
+    int sweepFrames = 120;
     std::vector<int> choices;
     std::string keys;   // scripted key presses, for replays and tests
     std::string assetsDir, probe, dumpFile, tracePath, saveDirArg, translationFile;
@@ -263,6 +267,8 @@ int main(int argc, char **argv) {
         else if (a == "--assets-dir") assetsDir = next();
         else if (a == "--probe") probe = next();
         else if (a == "--check") dataCheck = true;
+        else if (a == "--sweep") sweep = true;
+        else if (a == "--sweep-frames") sweepFrames = std::atoi(next());
         else if (a == "--keys-wait") keysWait = true;
         else if (a == "--dump") dumpFile = next();
         else if (a == "--translation-json") translationFile = next();
@@ -333,6 +339,16 @@ int main(int argc, char **argv) {
     if (dataCheck) {
         std::printf("data check: %s\n", dir.c_str());
         return tools::checkData(g, dir, error) ? 0 : 1;
+    }
+    if (sweep) {
+        tools::SweepOptions sweepOptions;
+        sweepOptions.frames = sweepFrames;
+        sweepOptions.onlyMap = mapId;
+        if (!tools::sweepEvents(g, sweepOptions, error)) {
+            if (!error.empty()) std::fprintf(stderr, "rmvx: %s\n", error.c_str());
+            return 1;
+        }
+        return 0;
     }
     if (!dumpFile.empty()) {
         if (!tools::dumpDatabase(g.db, dumpFile, error)) {

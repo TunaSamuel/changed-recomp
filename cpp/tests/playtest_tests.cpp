@@ -129,7 +129,7 @@ int main(int argc, char **argv) {
         if (g_failures == before) std::cout << "ok   recorder and replay round-trip\n";
     }
 
-    // Trace lines are ignored; malformed inputs and bad headers are rejected.
+    // Trace lines are kept for --verify; malformed inputs and bad headers are rejected.
     {
         int before = g_failures;
         fs::path path = dir / "trace.jsonl";
@@ -148,10 +148,17 @@ int main(int argc, char **argv) {
         playtest::ReplayData replay;
         std::string error;
         check(playtest::loadReplay(path.string(), replay, error),
-              "replay parser: trace lines ignored: " + error);
+              "replay parser: trace lines accepted: " + error);
         check(replay.header.titleStart && !replay.header.directStart &&
                   replay.header.seed == 55 && replay.header.guideMode == 0,
               "replay parser: title header");
+        check(replay.traceLines.size() == 5 &&
+                  replay.traceLines[0] == "{\"type\":\"map\",\"frame\":0,\"map\":9}" &&
+                  replay.traceLines[4].find("\"type\":\"scene\"") != std::string::npos,
+              "replay parser: trace and scene lines kept in order");
+        check(playtest::sceneLine(4, 5, "save", 1) ==
+                  "{\"type\":\"scene\",\"step\":4,\"frame\":5,\"action\":\"save\",\"slot\":1}",
+              "replay parser: scene line format");
         check(replay.at(4).down == (bit(kUp) | bit(kOk)) &&
                   replay.at(4).pressed == bit(kOk),
               "replay parser: input line after trace lines");
@@ -226,7 +233,62 @@ int main(int argc, char **argv) {
         check(!playtest::loadReplay((dir / "missing.jsonl").string(), replay, error) &&
                   !error.empty(),
               "replay parser: missing file is an error");
-        if (g_failures == before) std::cout << "ok   replay parser errors and ignored lines\n";
+        if (g_failures == before) std::cout << "ok   replay parser errors and trace lines\n";
+    }
+
+    // Replay verification: matching lines and end counts pass; a changed line,
+    // an early end, an extra line and a step or frame count mismatch report the
+    // first difference.
+    {
+        int before = g_failures;
+        playtest::ReplayData rec;
+        rec.traceLines = {"{\"type\":\"map\",\"frame\":0,\"map\":9}",
+                          "{\"type\":\"state\",\"phase\":\"start\",\"frame\":0}",
+                          "{\"type\":\"scene\",\"step\":4,\"frame\":4,\"action\":\"save\",\"slot\":1}",
+                          "{\"type\":\"state\",\"phase\":\"end\",\"frame\":4}"};
+        rec.endSteps = 5;
+        rec.endFrames = 6;
+        std::string actual = rec.traceLines[0] + "\n" + rec.traceLines[1] + "\n" +
+                             rec.traceLines[2] + "\n" + rec.traceLines[3] + "\n";
+        playtest::ReplayVerifyResult ok = playtest::verifyReplayTrace(rec, actual, 5, 6);
+        check(ok.ok && ok.matched == 4, "verify: matching trace and end counts");
+        check(ok.report.find("4 trace lines") != std::string::npos, "verify: success report");
+
+        std::string changed = actual;
+        size_t pos = changed.find("\"slot\":1");
+        changed.replace(pos, 8, "\"slot\":2");
+        playtest::ReplayVerifyResult bad = playtest::verifyReplayTrace(rec, changed, 5, 6);
+        check(!bad.ok && bad.matched == 2 &&
+                  bad.report.find("line 3 differs") != std::string::npos &&
+                  bad.report.find("recorded:") != std::string::npos &&
+                  bad.report.find("replay:") != std::string::npos,
+              "verify: first changed line is reported");
+
+        std::string shortTrace = rec.traceLines[0] + "\n" + rec.traceLines[1] + "\n";
+        playtest::ReplayVerifyResult early = playtest::verifyReplayTrace(rec, shortTrace, 5, 6);
+        check(!early.ok && early.matched == 2 &&
+                  early.report.find("line 3: replay ended early") != std::string::npos,
+              "verify: replay that ended early is reported");
+
+        std::string extraTrace = actual + rec.traceLines[0] + "\n";
+        playtest::ReplayVerifyResult extra = playtest::verifyReplayTrace(rec, extraTrace, 5, 6);
+        check(!extra.ok && extra.matched == 4 &&
+                  extra.report.find("line 5: replay has an extra line") != std::string::npos,
+              "verify: extra replay line is reported");
+
+        playtest::ReplayVerifyResult stepMismatch = playtest::verifyReplayTrace(rec, actual, 4, 6);
+        check(!stepMismatch.ok && stepMismatch.report.find("step count differs") != std::string::npos,
+              "verify: step count mismatch is reported");
+        playtest::ReplayVerifyResult frameMismatch = playtest::verifyReplayTrace(rec, actual, 5, 7);
+        check(!frameMismatch.ok && frameMismatch.report.find("frame count differs") != std::string::npos,
+              "verify: frame count mismatch is reported");
+        // A recording without a recording_end line checks the trace only.
+        playtest::ReplayData noEnd = rec;
+        noEnd.endSteps = -1;
+        noEnd.endFrames = -1;
+        check(playtest::verifyReplayTrace(noEnd, actual, 99, 99).ok,
+              "verify: no end line still checks the trace");
+        if (g_failures == before) std::cout << "ok   replay verification\n";
     }
 
     // Mask text and input history cap.

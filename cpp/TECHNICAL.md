@@ -129,12 +129,13 @@ folder. With no art or sound, the debug view still runs.
 | `--fullscreen` | Start fullscreen |
 | `--seed N` | Set the random seed (default 12345) |
 | `--frames N` | Run N game steps, then exit (for tests) |
-| `--fast` | With `--frames`: run steps at full speed, no 60 Hz wait |
+| `--fast` | Run steps at full speed, no 60 Hz wait (with `--frames N`: stop after N steps) |
 | `--debug` | Start with the debug overlay (same as F3) |
 | `--diagnose` | Print platform, paths, drivers, game data and saves, then exit |
 | `--keys STRING` | Scripted keys `w/a/s/d`, `W/A/S/D` = dash, `e` = action, `x` = cancel, `c` = Ctrl (for tests) |
 | `--record FILE` | Record inputs by step, seed, save slots and state trace as JSONL |
 | `--replay FILE` | Play back a `--record` file (cannot be combined with `--keys` or `--record`) |
+| `--verify` | With `--replay`: compare the result with the recording and exit with status 1 on a mismatch |
 | `--screenshot FILE` | Save a frame as 544x416 PNG (with `--frames N`, after N steps) |
 | `--audio-test` | Play a generated 2 s WAV tone and show the sound test scene |
 | `--sound FILE` | Play a WAV or OGG file on the SE channel |
@@ -324,7 +325,16 @@ saved.
 start mode (title or direct map/position), player name and guide mode. For
 recordings that use saves, run with the same `--data` and `--save-dir`. The
 replay stops after the recorded number of steps unless `--frames N` ends it
-first. `--replay` cannot be combined with `--keys` or `--record`.
+first. `--replay` cannot be combined with `--keys` or `--record`. With
+`--fast` and no `--frames`, a replay runs at full speed to its recorded end.
+
+`--replay FILE --verify` compares the replay with the recording. It checks
+every trace line in order (`map`, `cmd`, `text`, `choice`, `script`, `state`
+and `scene`), then the recorded end step count and frame count. On a match it
+prints `replay verify: ok (N trace lines, N steps, N frames match)`. On a
+difference it prints `replay verify: FAILED`, the first differing line (or the
+missing or extra line, or the step or frame count), and exits with status 1.
+`--verify` without `--replay` is an error.
 
 Press F8 during play to write a small text bug report to the next free
 `report-N.txt` in the current folder and print its path. It holds the seed,
@@ -399,6 +409,8 @@ rmvx . --assets             read all referenced graphics and sounds, then report
 rmvx . --assets-dir DIR     take Graphics/ and Audio/ from another folder
 rmvx . --probe FILE         decode one PNG or sound file and print its details
 rmvx . --check              decode all data files and check every command code
+rmvx . --sweep              run every event page and common event in a clean state
+rmvx . --sweep-frames N     frames each swept page may run (default 120)
 rmvx . --dump FILE          write maps, events, pages and commands as JSON
 rmvx . --translation-json FILE
                             list all game text in order and write/update a translation JSON
@@ -411,8 +423,20 @@ rmvx . --seed N             set the random seed (default 12345)
 `--assets` checks the data against a full copy of the game and exits with
 status 1 when a referenced file is missing or cannot be decoded. `--check`
 decodes every `.rvdata` file, loads every map, scans event pages and reports
-unknown command codes. `--dump FILE` writes the database as JSON for comparing
-game versions.
+unknown command codes. `--sweep` runs every event page that has commands and
+every common event in a clean state (fresh switches, variables, party, self
+switches and random seed; the player moves next to the event; messages and
+choices are auto-answered with answer 0). A page stops when its command list
+ends. The sweep reports unknown command codes, missing graphics and sound
+(character sheets of every page, faces, pictures, animations, music and
+sound), pages that hit the 20,000-command limit (stuck loops), pages still
+running after `--sweep-frames`, missing map files and command codes used by
+the game data that never executed. It exits with status 1 on any failure. `--map N` sweeps one map,
+and `--sweep-frames N` changes the 120-frame limit per page. The sweep keeps
+each page isolated, so switches do not start other events. Code 403 (When
+Cancel) is reported as not executed on the real game data: Whiteout's choice
+window does not cancel a choice yet, so a cancel branch cannot run. `--dump
+FILE` writes the database as JSON for comparing game versions.
 
 `--translation-json FILE` lists every text string stored in the game data,
 in order, and writes a JSON file with an empty `translation` field for each
@@ -503,7 +527,8 @@ disks.
 
 ```
 make check      # decode every data file and check every command code
-make test       # synthetic tests, then every golden case
+make sweep      # run every event page and common event in a clean state
+make test       # synthetic tests, fixture sweep, then golden cases
 make golden     # accept the current output as the new reference
 ```
 
@@ -511,29 +536,35 @@ make golden     # accept the current output as the new reference
 corruption recovery, backups and atomic file writes, audio channel state
 (empty-name BGS stop, fades, ME pause, same-track BGM/BGS continue and format
 2 cleanup), the translation JSON generator, bad asset and data handling,
-then recorder/replay parsing, bug report contents and Transfer Player timing,
-then player dash speed and the map dash flag. When SDL2 is available it also
-checks the controller mapping through SDL's virtual joystick, the Steam
-virtual gamepad hint, the first-run window size and mode rule, and the
-renderer's combined fade brightness and save-shadow halo. It then runs the
-golden tests in `tests/`: scripted runs compared with a saved JSON trace.
+then recorder/replay parsing and replay verification, bug report contents and
+Transfer Player timing, then player dash speed and the map dash flag. When
+SDL2 is available it also checks the controller mapping through SDL's virtual
+joystick, the Steam virtual gamepad hint, the first-run window size and mode
+rule, and the renderer's combined fade brightness and save-shadow halo. It
+then runs `rmvx tests/fixture --sweep`, which must execute 56 of 56 known
+command codes on the synthetic command pages, and runs the golden tests in
+`tests/`: scripted runs compared with a saved JSON trace.
 The random seed is fixed, so runs repeat exactly. See
 [tests/README.md](tests/README.md) for details. `make test` does not need a
 display, and the synthetic tests need no game data.
 
 The CI window smoke test runs `build/changed` with the dummy video driver and
 the synthetic fixture in `tests/fixture`, moves the player two tiles and checks
-the 544x416 screenshot. When game data is present, a second CI step tests the
-sound mixer and crash log. GitHub Actions runs the build, `make check` and
-`make test` on every push and pull request, plus a second job that repeats
-the synthetic and window smoke tests with memory and undefined-behaviour
+the 544x416 screenshot. A replay verify step records a run and the fixture
+choice event, replays both with `--verify --fast`, checks that a changed input
+fails with the first differing line, and checks the text and choice trace
+lines. When game data is present, a second CI step tests the sound mixer and
+crash log. GitHub Actions runs the build, `make check` and `make test` on
+every push and pull request, plus a second job that repeats the synthetic,
+window smoke and replay verify tests with memory and undefined-behaviour
 checks. The workflow is in `.github/workflows/ci.yml`.
 
 `.github/workflows/windows.yml` cross-compiles the Windows package on Ubuntu
 for every push and pull request and checks the package contents. A second job
 on `windows-latest` builds with MSYS2 MinGW-w64 and SDL2 2.30.10, then runs
-`make test`, `rmvx tests/fixture --check`, the headless client smoke test with
-the dummy drivers, and the crash and assertion log tests.
+`make test`, `rmvx tests/fixture --check`, the headless client smoke test and
+the replay verify tests with the dummy drivers, and the crash and assertion
+log tests.
 `.github/workflows/release.yml` builds both release packages when a `v*` tag
 is pushed, creates the GitHub Release, and writes and checks the SHA-256 table
 in its notes.

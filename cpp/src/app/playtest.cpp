@@ -255,10 +255,16 @@ void Recorder::writeInput(long long step, int frame, const InputMasks &masks) {
          << down << "],\"pressed\":[" << pressed << "]}\n";
 }
 
+std::string sceneLine(long long step, int frame, const std::string &action, int slot) {
+    std::ostringstream out;
+    out << "{\"type\":\"scene\",\"step\":" << step << ",\"frame\":" << frame
+        << ",\"action\":" << jsonQuote(action) << ",\"slot\":" << slot << "}";
+    return out.str();
+}
+
 void Recorder::writeScene(long long step, int frame, const std::string &action, int slot) {
     if (!out_) return;
-    out_ << "{\"type\":\"scene\",\"step\":" << step << ",\"frame\":" << frame
-         << ",\"action\":" << jsonQuote(action) << ",\"slot\":" << slot << "}\n";
+    out_ << sceneLine(step, frame, action, slot) << '\n';
 }
 
 void Recorder::writeEnd(long long steps, int frames) {
@@ -372,6 +378,9 @@ bool loadReplay(const std::string &path, ReplayData &out, std::string &error) {
             bool found = false;
             if (parseIntField(line, "steps", value, found) && found) out.endSteps = value;
             if (parseIntField(line, "frames", value, found) && found) out.endFrames = static_cast<int>(value);
+        } else if (type == "map" || type == "cmd" || type == "text" || type == "choice" ||
+                   type == "script" || type == "state" || type == "scene") {
+            out.traceLines.push_back(line);
         }
     }
     if (in.bad()) {
@@ -387,6 +396,68 @@ bool loadReplay(const std::string &path, ReplayData &out, std::string &error) {
         return false;
     }
     return true;
+}
+
+namespace {
+
+std::string clipLine(const std::string &line) {
+    if (line.size() <= 300) return line;
+    return line.substr(0, 297) + "...";
+}
+
+std::vector<std::string> splitTraceLines(const std::string &text) {
+    std::vector<std::string> lines;
+    std::istringstream in(text);
+    std::string line;
+    while (std::getline(in, line)) {
+        while (!line.empty() && line.back() == '\r') line.pop_back();
+        if (!line.empty()) lines.push_back(line);
+    }
+    return lines;
+}
+
+} // namespace
+
+ReplayVerifyResult verifyReplayTrace(const ReplayData &recording, const std::string &actualTrace,
+                                     long long steps, int frames) {
+    ReplayVerifyResult result;
+    const std::vector<std::string> &recorded = recording.traceLines;
+    std::vector<std::string> actual = splitTraceLines(actualTrace);
+    const size_t common = std::min(recorded.size(), actual.size());
+    for (size_t i = 0; i < common; ++i) {
+        if (recorded[i] == actual[i]) {
+            ++result.matched;
+            continue;
+        }
+        result.report = "  line " + std::to_string(i + 1) + " differs\n" +
+                        "  recorded: " + clipLine(recorded[i]) + "\n" +
+                        "  replay:   " + clipLine(actual[i]);
+        return result;
+    }
+    if (actual.size() < recorded.size()) {
+        result.report = "  line " + std::to_string(actual.size() + 1) +
+                        ": replay ended early\n  recorded: " + clipLine(recorded[actual.size()]);
+        return result;
+    }
+    if (actual.size() > recorded.size()) {
+        result.report = "  line " + std::to_string(recorded.size() + 1) +
+                        ": replay has an extra line\n  replay:   " + clipLine(actual[recorded.size()]);
+        return result;
+    }
+    if (recording.endSteps >= 0 && steps != recording.endSteps) {
+        result.report = "  step count differs: recorded " + std::to_string(recording.endSteps) +
+                        ", replay " + std::to_string(steps);
+        return result;
+    }
+    if (recording.endFrames >= 0 && frames != recording.endFrames) {
+        result.report = "  frame count differs: recorded " + std::to_string(recording.endFrames) +
+                        ", replay " + std::to_string(frames);
+        return result;
+    }
+    result.ok = true;
+    result.report = std::to_string(recorded.size()) + " trace lines, " + std::to_string(steps) +
+                    " steps, " + std::to_string(frames) + " frames match";
+    return result;
 }
 
 void InputHistory::add(long long step, int frame, const InputMasks &masks) {

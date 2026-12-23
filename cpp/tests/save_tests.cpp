@@ -1155,17 +1155,19 @@ void testTranslationJson(const std::string &fixture, const fs::path &tmp) {
     tools::TranslationReport report;
     check(tools::writeTranslationJson(db, path, report, error, false),
           "translation: write fixture JSON: " + error);
-    check(report.total == 3 && report.added == 3 && report.translated == 0 &&
+    check(report.total == 7 && report.added == 7 && report.translated == 0 &&
               report.obsolete == 0,
-          "translation: fixture has three title strings");
+          "translation: fixture has three title strings and four event strings");
     std::string raw;
     check(readBytes(path, raw), "translation: read written JSON");
     check(raw.find("\"game\": \"Synthetic Smoke Fixture\"") != std::string::npos,
           "translation: JSON has the game title");
     check(raw.find("\"where\": \"title: continue\"") != std::string::npos &&
               raw.find("\"source\": \"Continue\"") != std::string::npos &&
-              raw.find("\"source\": \"Quit\"") != std::string::npos,
-          "translation: JSON lists the title labels in order");
+              raw.find("\"source\": \"Quit\"") != std::string::npos &&
+              raw.find("\"where\": \"map 11 event 2 page 1\"") != std::string::npos &&
+              raw.find("\"source\": \"You chose yes.\"") != std::string::npos,
+          "translation: JSON lists the title labels and events in order");
 
     // An existing file keeps its translation and order, marks old rows that
     // the game no longer has, and gets new strings appended.
@@ -1178,7 +1180,7 @@ void testTranslationJson(const std::string &fixture, const fs::path &tmp) {
     error.clear();
     check(tools::writeTranslationJson(db, path, merged, error, false),
           "translation: merge old JSON: " + error);
-    check(merged.total == 4 && merged.added == 2 && merged.translated == 2 &&
+    check(merged.total == 8 && merged.added == 6 && merged.translated == 2 &&
               merged.obsolete == 1,
           "translation: merge counts new, translated and obsolete rows");
     std::string mergedRaw;
@@ -1211,7 +1213,7 @@ void testTranslationJson(const std::string &fixture, const fs::path &tmp) {
     check(escapedRaw.find("\"translation\": \"Weiter\"") != std::string::npos &&
               escapedRaw.find("\xF0\x9F\x98\x80") != std::string::npos,
           "translation: surrogate pair and duplicate row keep their text");
-    check(escaped.total == 4 && escaped.obsolete == 1,
+    check(escaped.total == 8 && escaped.obsolete == 1,
           "translation: duplicate row is stored once");
 
     // A broken file is reported and left untouched.

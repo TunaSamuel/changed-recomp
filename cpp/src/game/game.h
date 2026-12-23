@@ -411,6 +411,14 @@ struct Game {
 
     bool trace = false;          // human-readable command trace (--trace)
     bool traceJson = false;      // stable JSON-lines trace (--trace-json)
+    // Sweep tool (rmvx --sweep): every executed event command counted by code,
+    // and the number of interpreter runs stopped by the command limit guard
+    // (a loop that never ends). While sweepIsolated is set, refreshEvents()
+    // keeps the swept events in the clean state and does not start other
+    // event pages when a switch or variable changes.
+    std::map<int, long long> commandCounts;
+    int commandLimitHits = 0;
+    bool sweepIsolated = false;
     bool quiet = false;          // no console text (trace to stdout)
     unsigned randomSeed = 12345; // fixed seed keeps test runs repeatable
     std::ofstream traceFile;
@@ -594,6 +602,14 @@ struct Game {
     // conditions when no page is active yet.
     bool debugWarp(int targetMap);
     bool debugPlayEvent(int targetMap, int eventId);
+    // Map sweep tool (rmvx --sweep): puts the current map and its events into
+    // a clean state for one event page (switches, variables, self switches,
+    // party, actors and screen state as in a new game; auto triggers off),
+    // then starts one page of one map event directly, ignoring page
+    // conditions and triggers. The page gets the same event state the debug
+    // menu's play-event path uses.
+    void sweepReset();
+    bool sweepStartPage(int eventId, int pageIndex);
     // First line of dialogue an event can show, for the debug menu list.
     std::string debugEventPreview(const rpg::EventData &data) const;
     std::string selfKey(int eventId, char ch) const;

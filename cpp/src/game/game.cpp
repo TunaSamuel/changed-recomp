@@ -231,6 +231,7 @@ const char *commandName(int code) {
     case 203: return "Set Event Location";
     case 204: return "Scroll Map";
     case 205: return "Set Move Route";
+    case 211: return "Change Transparency";
     case 212: return "Show Animation";
     case 213: return "Show Balloon Icon";
     case 214: return "Erase Event";
@@ -421,7 +422,10 @@ void Interpreter::update(bool extraTick) {
     int guard = 0;
     while (running) {
         if (++guard > 20000) {
-            if (g) g->message("[interpreter stopped: command limit reached]");
+            if (g) {
+                if (g->sweepIsolated) ++g->commandLimitHits;
+                g->message("[interpreter stopped: command limit reached]");
+            }
             end();
             return;
         }
@@ -443,6 +447,7 @@ void Interpreter::update(bool extraTick) {
             }
             return;
         }
+        if (g && g->sweepIsolated) ++g->commandCounts[list[index].code];
         if (g && g->traceJson) g->traceCommand(list[index], eventId, depth);
         if (g && g->trace) {
             const rpg::EventCommand &c = list[index];
@@ -1656,6 +1661,12 @@ void Game::setupMap(int id) {
 }
 
 void Game::refreshEvents() {
+    if (sweepIsolated) {
+        // The map sweep runs one page at a time in a clean state; a switch or
+        // variable change must not start other event pages.
+        needRefresh = false;
+        return;
+    }
     for (RuntimeEvent &ev : events) {
         const rpg::EventPage *p = ev.erased ? nullptr : activePage(*ev.data);
         if (p == ev.page) continue;
@@ -1843,6 +1854,132 @@ bool Game::debugPlayEvent(int targetMap, int eventId) {
     mapInterp.clear();
     mapInterp.g = this;
     mapInterp.setup(page->list, data.id);
+    mapInterp.pageIndex = pageIndex;
+    return mapInterp.running;
+}
+
+// Prepares one clean state for the map sweep. The map stays loaded: the
+// state goes back to a new game (seed, switches, variables, self switches,
+// party, actors, screen state), every event drops its runtime state, and auto
+// triggers are off so only the page the tool starts runs.
+void Game::sweepReset() {
+    seedRubyRandom(randomSeed);
+    std::fill(switches.begin(), switches.end(), false);
+    std::fill(variables.begin(), variables.end(), 0);
+    selfSwitches.clear();
+    party = db.system.partyMembers;
+    db.actors = defaultActors;
+    if (db.actors.size() > 1) db.actors[1].name = playerName.empty() ? "Colin" : playerName;
+    gold = 0;
+    steps = 0;
+    frameCount = 0;
+    saveCount = 0;
+    noTitleEasterEgg = false;
+    quit = false;
+    returnedToTitle = false;
+    transcript.clear();
+    currentBgm.clear();
+    currentBgs.clear();
+    bgmPausedForMe = false;
+    bgmFadeFrames = bgmFadeTotal = 0;
+    bgsFadeFrames = bgsFadeTotal = 0;
+    resetTransientState();
+    fade = 255.0;
+    fadeOutFrames = fadeInFrames = 0;
+    mapInterp.clear();
+    mapInterp.g = this;
+    parallelCommon.clear();
+    commonEventActive.clear();
+    for (RuntimeEvent &ev : events) {
+        ev.erased = false;
+        ev.starting = false;
+        ev.locked = false;
+        ev.parallel.reset();
+        ev.balloonId = 0;
+        ev.balloonTimer = 0;
+        ev.animationId = 0;
+        ev.x = ev.data->x;
+        ev.y = ev.data->y;
+        ev.dir = 2;
+        ev.originalDir = 2;
+        ev.page = nullptr;
+        ev.pageIndex = -1;
+        ev.tileId = 0;
+        ev.priorityType = 1;
+        ev.through = true;
+        ev.trigger = 0;
+        ev.mv = MoveState{};
+        ev.mv.realX = ev.x * 256;
+        ev.mv.realY = ev.y * 256;
+    }
+    rebuildEventIndex();
+    refreshCommonEvents();
+    for (auto &p : parallelCommon) p.reset();
+    needRefresh = false;
+    // Stand on a walkable tile near the centre, like debugWarp.
+    int sx = map ? map->width / 2 : 0, sy = map ? map->height / 2 : 0;
+    if (map) {
+        bool found = false;
+        const int radius = std::max(map->width, map->height);
+        for (int r = 0; r <= radius && !found; ++r) {
+            for (int dy = -r; dy <= r && !found; ++dy) {
+                for (int dx = -r; dx <= r && !found; ++dx) {
+                    if (std::max(std::abs(dx), std::abs(dy)) != r) continue;
+                    int tx = sx + dx, ty = sy + dy;
+                    if (tx < 0 || ty < 0 || tx >= map->width || ty >= map->height) continue;
+                    if (!playerPassable(tx, ty, 1)) continue;
+                    sx = tx;
+                    sy = ty;
+                    found = true;
+                }
+            }
+        }
+    }
+    placePlayer(sx, sy, 2);
+    resetWeatherSprites();
+    updateWeatherSprites();
+}
+
+bool Game::sweepStartPage(int eventId, int pageIndex) {
+    RuntimeEvent *ev = eventById(eventId);
+    if (!ev || !ev->data) return false;
+    if (pageIndex < 0 || pageIndex >= static_cast<int>(ev->data->pages.size())) return false;
+    const rpg::EventPage &p = ev->data->pages[pageIndex];
+    if (p.list.size() <= 1) return false;
+    // Give the event the page's visible state, like refreshEvents does for an
+    // active page, so position, direction and passability commands see it.
+    ev->page = &p;
+    ev->pageIndex = pageIndex;
+    ev->tileId = p.tileId;
+    ev->through = p.through;
+    ev->priorityType = p.priorityType;
+    ev->mv.moveSpeed = p.moveSpeed;
+    ev->mv.moveFrequency = p.moveFrequency;
+    ev->mv.moveType = p.moveType;
+    ev->mv.walkAnime = p.walkAnime;
+    ev->mv.stepAnime = p.stepAnime;
+    ev->mv.directionFix = p.directionFix;
+    if (ev->mv.originalPattern != p.pattern) ev->mv.pattern = ev->mv.originalPattern = p.pattern;
+    ev->mv.route = p.moveRoute;
+    ev->mv.routeIndex = 0;
+    if (p.direction >= 2) ev->dir = p.direction;
+    // Stand next to the event, facing it, when a free tile exists (the same
+    // rule as the debug menu's play-event path).
+    if (map) {
+        static const int kDx[4] = {0, 0, -1, 1};
+        static const int kDy[4] = {1, -1, 0, 0};
+        static const int kDir[4] = {8, 2, 6, 4};
+        for (int i = 0; i < 4; ++i) {
+            int nx = ev->x + kDx[i], ny = ev->y + kDy[i];
+            if (nx < 0 || ny < 0 || nx >= map->width || ny >= map->height) continue;
+            if (!playerPassable(nx, ny, 1)) continue;
+            placePlayer(nx, ny, kDir[i]);
+            break;
+        }
+    }
+    mapInterp.clear();
+    mapInterp.g = this;
+    mapInterp.setup(p.list, eventId);
     mapInterp.pageIndex = pageIndex;
     return mapInterp.running;
 }
@@ -3791,10 +3928,15 @@ void Game::resetTransientState() {
     tone = ScreenTone{};
     toneTarget = ScreenTone{};
     toneFrames = 0;
+    flashR = flashG = flashB = 255;
     flashA = 0;
     flashFrames = 0;
     shake = 0.0;
+    shakePower = shakeSpeed = 0;
     shakeFrames = 0;
+    shakeDirection = 1;
+    playerThrough = false;
+    scrollDir = scrollRest = scrollSpeed = 0;
     weatherType = weatherPower = 0;
     weatherTypeTarget = weatherDuration = 0;
     weatherMax = weatherMaxTarget = 0.0;
@@ -4435,6 +4577,7 @@ bool Game::showMessage(const std::vector<std::string> &lines, const std::string 
     messageBox = MessageState{};
     for (const std::string &l : lines) {
         std::string text = formatText(l);
+        traceText(text);
         // The game centres lines by putting spaces in front. Strip them and
         // centre those lines properly in the window instead.
         size_t spaces = text.find_first_not_of(' ');
@@ -4547,6 +4690,7 @@ void Game::numberInputCursor(int delta) {
 void Game::acceptNumberInput() {
     if (!numberInput.active) return;
     int id = numberInput.variableId;
+    traceChoice({}, numberInput.number);
     if (id >= 0 && id < static_cast<int>(variables.size())) variables[id] = numberInput.number;
     numberInput.active = false;
     messageBox.active = false;
@@ -4579,11 +4723,13 @@ bool Game::choose(const std::vector<std::string> &options, int &answer) {
             // Number input has no list to pick from: use the default.
             answer = defaultChoice;
             choiceBox.active = false;
+            traceChoice(options, answer);
             return true;
         }
     }
     if (choiceBox.result < 0) return false;
     answer = std::max(0, std::min<int>(choiceBox.result, static_cast<int>(choiceBox.options.size()) - 1));
+    traceChoice(options, answer);
     choiceBox = ChoiceState{};
     return true;
 }

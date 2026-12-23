@@ -1,6 +1,6 @@
 # Tests
 
-`make test` runs seven groups of tests:
+`make test` runs these groups of tests:
 
 - `build/save_tests` uses `fixture/` to test save round-trip, the save-list
   header cache (save, copy, move, delete and an external rewrite refresh it,
@@ -16,9 +16,12 @@
   PNG/OGG, huge PNG dimensions, NaN float audio and a broken data file).
   These tests need no game data.
 - `build/playtest_tests` uses `fixture/` to test the playtest recorder and
-  replay parser (JSON escaping, ignored trace lines, malformed inputs, unsupported
-  versions and missing headers), mask text, the 80-entry input history cap,
-  bug report fields and asset warnings, and Transfer Player timing: 30 fadeout
+  replay parser (JSON escaping, trace and scene lines kept for `--verify`,
+  malformed inputs, unsupported versions and missing headers), replay
+  verification (matching trace and end counts, the first changed line, an
+  early end, an extra line and step or frame count mismatches), mask text, the
+  80-entry input history cap, bug report fields and asset warnings, and
+  Transfer Player timing: 30 fadeout
   map updates on the old map, map switch with one map update, 15 wait frames
   with no map updates, 30 fadein map updates, brightness 246 then 255, and
   Game_Screen fade independent from Graphics.brightness. These tests need no
@@ -43,13 +46,21 @@
   doubles step speed and speeds up the walk animation, while forced move routes
   and maps with "Disable Dashing" keep normal speed. These tests need no game
   data.
+- The fixture sweep runs `build/rmvx tests/fixture --sweep`. Synthetic map 11
+  "Command Sweep" has pages that execute every executable command code (all 56
+  known codes except the data-only 401 and 655 lines); the sweep must report
+  `56/56 command codes in the game executed (56 known)` with no unknown codes,
+  missing assets or stuck loops. The count is part of the
+  check: adding a command code to the interpreter fails `make test` until the
+  fixture runs it.
 - The golden trace cases in `cases/` each hold one argument per line. The
   runner starts `build/rmvx` with a stable JSON trace and compares the result
   with `golden/<name>.jsonl`.
 
 ```
 make check    # every data file decodes, every command code is known
-make test     # synthetic save, dash, controller, window and renderer tests, then golden cases
+make sweep    # run every event page and common event in a clean state (needs a game copy)
+make test     # synthetic tests, fixture sweep, golden cases
 make golden   # accept the current output as the new reference
 ```
 
@@ -58,10 +69,12 @@ to use another copy. Without a game copy the golden cases print a skip message
 and exit 0, so CI can build Whiteout from a folder that holds no game files.
 The synthetic tests still run.
 
-`fixture/` holds a tiny synthetic data set for the tests. It has two 17x13 maps
-with no events: map 9 with an open start at (4,10), and map 10 with dashing
-disabled and an empty autoplay BGS (which stops a running loop). It contains no
-data from the real game. Run
+`fixture/` holds a tiny synthetic data set for the tests. It has three 17x13
+maps: map 9 with an open start at (4,10), map 10 with dashing disabled and an
+empty autoplay BGS (which stops a running loop), and map 11 "Command Sweep"
+with six events whose pages execute every executable command code (messages,
+choices, loops, transfer, fades, pictures, audio, save screen and more). Maps
+9 and 10 have no events. The fixture contains no data from the real game. Run
 `python3 fixture/generate.py` to rebuild its `.rvdata` files.
 
 A golden file records what Whiteout does now, not what is correct. Review a diff
@@ -76,13 +89,22 @@ SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy ./build/changed \
   --map 9 --record /tmp/rec.jsonl
 SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy ./build/changed \
   --data tests/fixture --save-dir /tmp/saves --config /tmp/c.ini \
-  --no-save-config --scale 1 --fast --frames 30 --replay /tmp/rec.jsonl
+  --no-save-config --scale 1 --fast --frames 30 --replay /tmp/rec.jsonl \
+  --verify
 ```
 
 The recording holds the seed, start position, inputs, state snapshots and
 command trace. Both runs print the same player position, `map 9 (6,10)`.
+With `--verify` the replay also checks every trace line and the recorded end
+step and frame counts; it prints `replay verify: ok (3 trace lines, 30 steps,
+30 frames match)` and exits 0. A changed input prints `replay verify: FAILED`,
+the first differing line (recorded and replay), and exits 1. Without
+`--frames`, `--fast` plays a replay at full speed to its recorded end.
+
 Traces are repeatable because Whiteout uses a fixed random seed; pass
-`--seed N` to change it.
+`--seed N` to change it. A direct-start recording of the fixture choice event
+(`--map 11 --x 4 --y 2 --keys eee --frames 40 --fast`) adds `cmd`, `choice`
+and `text` lines to the trace.
 
 The trace has one JSON object per line:
 
@@ -92,6 +114,7 @@ The trace has one JSON object per line:
 - `choice`: the options and the answer Whiteout selected.
 - `script`: a script command (logged, not run).
 - `state`: player, switches, variables and self switches at start and end.
+- `scene`: a new game, title, load, save, copy, move or delete scene.
 
 Use `rmvx <game> --dump FILE` to write the full database as JSON. The dump shows
 maps, events, pages, commands, tiles, music and parallax settings.

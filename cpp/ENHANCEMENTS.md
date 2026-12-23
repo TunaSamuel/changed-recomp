@@ -119,9 +119,22 @@ not implemented yet; they are listed below.
 
 `--record FILE` saves gameplay input by step, the random seed, save slots,
 state snapshots and the event command trace as JSON lines. `--replay FILE`
-plays the recording back without live input. Press F8 during play to write a
-small text bug report (`report-N.txt`) with recent input, current game state,
-the active event interpreter and any image or sound load warnings.
+plays the recording back without live input. `--replay FILE --verify` checks
+the replay against the recording: every trace line (map, command, text,
+choice, script, state and scene) and the end step and frame counts must
+match. It prints the first difference and exits with status 1 on a mismatch.
+Press F8 during play to write a small text bug report (`report-N.txt`) with
+recent input, current game state, the active event interpreter and any image
+or sound load warnings.
+
+### Map sweep
+
+`rmvx <game-dir> --sweep` runs every non-empty event page of every map and
+every common event in a clean state, with prompts auto-answered. It reports
+unknown command codes, missing assets, stuck loops (command limit hits) and
+command codes used by the game data that never executed, and exits with
+status 1 on failure. `make sweep` runs it on your game copy; `--map N`
+limits it to one map and `--sweep-frames N` sets the 120-frame limit per page.
 
 ## Performance enhancements
 

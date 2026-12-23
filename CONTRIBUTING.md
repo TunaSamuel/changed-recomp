@@ -45,13 +45,16 @@ Before sending a pull request:
 
    ```
    make check
+   make sweep
    make test
    ```
 
-   `make test` runs the synthetic tests without game files, then the golden
-   trace cases. Set `RMVX_GAME_DIR=/path/to/game` to point the golden cases
-   at your copy. The synthetic and golden tests passing does not replace a
-   manual check in the game.
+   `make test` runs the synthetic tests without game files, a fixture sweep,
+   then the golden trace cases. Set `RMVX_GAME_DIR=/path/to/game` to point the
+   sweep and golden cases at your copy. `make sweep` runs every event page and
+   common event in your own game copy in a clean state and reports unknown
+   codes, missing assets and stuck loops. The automatic tests passing does not
+   replace a manual check in the game.
 
 3. Run your changed feature in the game. Use a save or scene that exercises
    the change. For visual or control changes, try it with keyboard and with a

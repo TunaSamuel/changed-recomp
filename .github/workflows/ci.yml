@@ -36,6 +36,36 @@ jobs:
           # The dummy display is 1024x768, too small for the 2x window, so a
           # first run with no saved setting must start fullscreen.
           grep -q "window: .*fullscreen" /tmp/client.log
+      - name: Replay verify smoke test
+        working-directory: cpp
+        env:
+          SDL_VIDEODRIVER: dummy
+          SDL_AUDIODRIVER: dummy
+        run: |
+          ./build/changed --data tests/fixture --map 9 --x 4 --y 10 --keys dddd --frames 30 --fast \
+            --record /tmp/rec.jsonl --config /tmp/verify.ini --no-save-config | tee /tmp/rec.log
+          grep -q '"type":"recording_end"' /tmp/rec.jsonl
+          ./build/changed --data tests/fixture --replay /tmp/rec.jsonl --verify --fast \
+            --config /tmp/verify.ini --no-save-config | tee /tmp/verify.log
+          grep -q "replay verify: ok (3 trace lines, 30 steps, 30 frames match)" /tmp/verify.log
+          # A recording of the choice event checks command, choice and text lines.
+          ./build/changed --data tests/fixture --map 11 --x 4 --y 2 --keys eee --frames 40 --fast \
+            --record /tmp/rec-event.jsonl --config /tmp/verify.ini --no-save-config
+          grep -q '"type":"choice"' /tmp/rec-event.jsonl
+          grep -q '"type":"text"' /tmp/rec-event.jsonl
+          ./build/changed --data tests/fixture --replay /tmp/rec-event.jsonl --verify --fast \
+            --config /tmp/verify.ini --no-save-config | tee /tmp/verify-event.log
+          grep -q "replay verify: ok (9 trace lines, 40 steps, 40 frames match)" /tmp/verify-event.log
+          # A changed input must fail with the first differing line.
+          sed 's/"Right"/"Left"/g' /tmp/rec.jsonl > /tmp/rec-bad.jsonl
+          set +e
+          ./build/changed --data tests/fixture --replay /tmp/rec-bad.jsonl --verify --fast \
+            --config /tmp/verify.ini --no-save-config > /tmp/verify-bad.log 2>&1
+          bad_status=$?
+          set -e
+          test $bad_status -ne 0
+          grep -q "replay verify: FAILED" /tmp/verify-bad.log
+          grep -q "line .* differs" /tmp/verify-bad.log
       - name: Diagnostics smoke test
         working-directory: cpp
         env:
@@ -109,3 +139,29 @@ jobs:
           grep -q "window: .*fullscreen" /tmp/client-san.log
           ./build/changed --diagnose --data tests/fixture --config /tmp/changed-san.ini | tee /tmp/diag-san.log
           grep -q "video: driver dummy" /tmp/diag-san.log
+      - name: Replay verify smoke test with memory checks
+        working-directory: cpp
+        env:
+          SDL_VIDEODRIVER: dummy
+          SDL_AUDIODRIVER: dummy
+          ASAN_OPTIONS: detect_leaks=0
+        run: |
+          ./build/changed --data tests/fixture --map 9 --x 4 --y 10 --keys dddd --frames 30 --fast \
+            --record /tmp/rec-san.jsonl --config /tmp/verify-san.ini --no-save-config
+          ./build/changed --data tests/fixture --replay /tmp/rec-san.jsonl --verify --fast \
+            --config /tmp/verify-san.ini --no-save-config | tee /tmp/verify-san.log
+          grep -q "replay verify: ok (3 trace lines, 30 steps, 30 frames match)" /tmp/verify-san.log
+          ./build/changed --data tests/fixture --map 11 --x 4 --y 2 --keys eee --frames 40 --fast \
+            --record /tmp/rec-event-san.jsonl --config /tmp/verify-san.ini --no-save-config
+          ./build/changed --data tests/fixture --replay /tmp/rec-event-san.jsonl --verify --fast \
+            --config /tmp/verify-san.ini --no-save-config | tee /tmp/verify-event-san.log
+          grep -q "replay verify: ok (9 trace lines, 40 steps, 40 frames match)" /tmp/verify-event-san.log
+          sed 's/"Right"/"Left"/g' /tmp/rec-san.jsonl > /tmp/rec-bad-san.jsonl
+          set +e
+          ./build/changed --data tests/fixture --replay /tmp/rec-bad-san.jsonl --verify --fast \
+            --config /tmp/verify-san.ini --no-save-config > /tmp/verify-bad-san.log 2>&1
+          bad_status=$?
+          set -e
+          test $bad_status -ne 0
+          grep -q "replay verify: FAILED" /tmp/verify-bad-san.log
+          grep -q "line .* differs" /tmp/verify-bad-san.log
