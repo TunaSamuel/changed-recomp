@@ -43,7 +43,7 @@ jobs:
         with:
           msystem: UCRT64
           update: true
-          install: make mingw-w64-ucrt-x86_64-gcc
+          install: make unzip mingw-w64-ucrt-x86_64-gcc
       - name: Download SDL2 and helper script
         working-directory: cpp
         run: |
