@@ -18,10 +18,12 @@ void allowSteamVirtualGamepad() {
     // SDL 2.30.9 and newer ignore the virtual gamepad from Steam Input unless
     // Steam started the program, which hides the Steam Deck controls in
     // Desktop Mode. The hint has the same name as the environment variable,
-    // so a value set by the player or by Steam stays in effect. An empty
-    // environment value counts as no value, and would hide a normal-priority
-    // hint, so the default uses override priority.
-    const char *value = std::getenv(kSteamVirtualGamepadHint);
+    // so a value set by the player or by Steam stays in effect. SDL_GetHint
+    // reads the environment too, including changes made with SDL_setenv on
+    // Windows (the C library's getenv caches its own copy). An empty value
+    // counts as no value, and would hide a normal-priority hint, so the
+    // default uses override priority.
+    const char *value = SDL_GetHint(kSteamVirtualGamepadHint);
     if (value && *value) return;
     SDL_SetHintWithPriority(kSteamVirtualGamepadHint, "1", SDL_HINT_OVERRIDE);
 }

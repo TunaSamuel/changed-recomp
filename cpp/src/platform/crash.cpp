@@ -300,10 +300,12 @@ void install(const std::string &path) {
     // A Win32 handle bypasses the C library's stdio locks, so crash reports
     // still get written when the crash happens inside stdio or memory code.
     g_log = std::fopen(g_path.c_str(), "ab");
+    // SIGABRT covers std::abort(), failed PORT_CHECK assertions and
+    // std::terminate. Hardware faults such as access violations arrive at
+    // exceptionFilter with their exception record and faulting context; a
+    // SIGSEGV handler would make the MinGW runtime turn them into a plain
+    // signal first.
     std::signal(SIGABRT, signalHandler);
-    std::signal(SIGFPE, signalHandler);
-    std::signal(SIGILL, signalHandler);
-    std::signal(SIGSEGV, signalHandler);
     SetUnhandledExceptionFilter(exceptionFilter);
 #else
     g_path = path;

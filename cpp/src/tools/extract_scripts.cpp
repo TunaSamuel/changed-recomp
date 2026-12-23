@@ -5,8 +5,12 @@
 #include <cstdio>
 #include <cstring>
 #include <string>
+#if defined(_WIN32)
+#include <direct.h>
+#else
 #include <sys/stat.h>
 #include <sys/types.h>
+#endif
 
 #include "rgss/inflate.h"
 #include "rgss/marshal.h"
@@ -17,7 +21,13 @@ static void makeDirs(const std::string &path) {
         cur += path[i];
         if (path[i] == '/' || i + 1 == path.size()) {
             if (cur.size() > 1 && cur.back() == '/') cur.pop_back();
-            if (!cur.empty() && cur != ".") ::mkdir(cur.c_str(), 0755);
+            if (!cur.empty() && cur != ".") {
+#if defined(_WIN32)
+                _mkdir(cur.c_str());
+#else
+                ::mkdir(cur.c_str(), 0755);
+#endif
+            }
             if (!cur.empty() && i + 1 < path.size()) cur += '/';
         }
     }
