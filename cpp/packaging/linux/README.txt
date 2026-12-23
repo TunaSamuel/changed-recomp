@@ -400,5 +400,45 @@ Changed-special and all of its assets belong to their original creators.
 Whiteout is an unofficial fan port and is not affiliated with or endorsed by
 them. Whiteout's own code and docs use the MIT License; see LICENSE in the
 package. That license does not cover the game's data, graphics, audio, fonts
-or other assets, or its names or trademarks. The release packages include
-SDL2 under the zlib license; see SDL2-LICENSE.txt in the package.
+or other assets, or its names or trademarks.
+
+Whiteout's own code was written with reference to other projects and pages.
+Some routines are adapted from them, as noted. Thank you to their authors:
+- mkxp-z (https://github.com/mkxp-z/mkxp-z): VX window frame, pause sign,
+  cursor pulse and 9-slice, Tilemap drawing, RPG::BGM/BGS play and fade, and
+  Bitmap#blur reference. The cursor pulse timing and 3x3 blur model are
+  adapted from this code.
+- mkxp by Ancurio (https://github.com/Ancurio/mkxp): VX pause sign and
+  cursor reference.
+- mkxp-oneshot by Eliza Gamedev
+  (https://github.com/elizagamedev/mkxp-oneshot): VX cursor 9-slice
+  reference.
+- Ruby 1.8.1 and 1.8.7 source (https://github.com/ruby/ruby): the random
+  number generator and Ruby 1.8 hash iteration order in game.cpp are C++
+  adaptations of random.c, st.c and hash.c. The Mersenne Twister is by
+  Takuji Nishimura and Makoto Matsumoto. Ruby's source is available under
+  the Ruby License or the BSD 2-Clause License.
+- OpenRGSS Tilemap documentation
+  (https://www.rubydoc.info/gems/openrgss/Tilemap), rpg-maker.fr VX resource
+  specifications
+  (http://www.rpg-maker.fr/dl/monos/aide/vx/source/rpgvx/resource.html) and
+  RGSS reference
+  (https://www.rpg-maker.fr/dl/monos/aide/vx/source/rgss/gc_tilemap.html),
+  Tiled issue #1022 (https://github.com/mapeditor/tiled/issues/1022), The
+  Power to Bring Light autotile article
+  (https://thepowertobringlight.blogspot.com/2016/11/autotiles-formats-and-algorithms.html),
+  RPG Maker Web forum threads
+  (https://forums.rpgmakerweb.com/threads/autotile-tile-ids.2846/) and blog
+  articles, and pokemon-essentials
+  (https://github.com/Maruno17/pokemon-essentials): RPG Maker VX tileset,
+  autotile, windowskin and animation layout reference.
+
+Third-party code: SDL2 under the zlib license (see SDL2-LICENSE.txt);
+stb_vorbis and stb_truetype (https://github.com/nothings/stb) under public
+domain or MIT; dr_mp3 (https://github.com/mackron/dr_libs) was used for MP3
+decoding in early development. SDL source, issues and release notes informed
+the Steam controller handling. Build and release tooling notes came from
+MSYS2 (https://github.com/msys2/setup-msys2), the GitHub CLI
+(https://github.com/cli/cli), ValveSoftware/steam-devices, and public blog
+posts on Steam Deck and GitHub download counts. Local test builds also used
+LLVM MinGW, winlibs_mingw and Kron4ek/Wine-Builds.

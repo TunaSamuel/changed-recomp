@@ -20,6 +20,8 @@
 namespace game {
 
 // ---- Ruby 1.8.1 MT19937 Kernel#rand (RGSS2) ------------------------------
+// Adapted from Ruby 1.8.1 random.c (Ruby License or BSD-2-Clause). The
+// Mersenne Twister is by Takuji Nishimura and Makoto Matsumoto.
 static uint32_t rubyMtState[624];
 static int rubyMtLeft = 1;
 static int rubyMtInit = 0;
@@ -276,7 +278,8 @@ const char *commandName(int code) {
 // Ruby 1.8 stores Hash entries in st_table bucket chains. Game_Map builds
 // @events and @common_events hashes and iterates them every frame, so the
 // update order follows Ruby's table order, not the numeric key order. This
-// reproduces st.c (11 initial bins, prime sizes, density 5, prepend chains).
+// reproduces st.c (11 initial bins, prime sizes, density 5, prepend chains),
+// adapted from Ruby 1.8 st.c and hash.c (Ruby License or BSD-2-Clause).
 static std::vector<int> ruby18HashOrder(const std::vector<int> &insertion) {
     static const int primes[] = {11, 19, 37, 67, 131, 283, 521, 1033, 2053, 4099,
                                  8219, 16427, 32771, 65581, 131101, 262147, 524309};

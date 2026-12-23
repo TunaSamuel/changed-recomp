@@ -173,7 +173,75 @@ third-party code keep their own licenses.
 ## Credits
 
 *Changed-special* and all of its assets belong to their original creators,
-Shizi and DragonSnow. Whiteout is an unofficial fan port made as an 
-experiment into porting RPG Maker games to different languages, and is not 
-affiliated with or endorsed by them. The release packages include SDL2
-under the zlib license; see `SDL2-LICENSE.txt` in the package.
+Shizi and DragonSnow. Whiteout is an unofficial fan port made as an
+experiment into porting RPG Maker games to different languages, and is not
+affiliated with or endorsed by them.
+
+Whiteout's own code was written with reference to these projects and pages.
+Some routines are adapted from them, as noted. Thank you to their authors:
+
+- **RGSS2 runtime behavior**
+  - [mkxp-z](https://github.com/mkxp-z/mkxp-z) - reference for the VX window
+    frame and pause sign, the cursor pulse and 9-slice, `Tilemap` drawing,
+    `RPG::BGM` / `RPG::BGS` play, fade and stop behavior, and
+    `Bitmap#blur`. The cursor pulse timing and the 3x3 blur model are
+    adapted from this code.
+  - [mkxp](https://github.com/Ancurio/mkxp) by Ancurio and contributors -
+    reference for the VX window pause sign and cursor drawing.
+  - [mkxp-oneshot](https://github.com/elizagamedev/mkxp-oneshot) by Eliza
+    Gamedev - reference for the VX window cursor 9-slice.
+- **Ruby 1.8.1 and 1.8.7 source**
+  ([ruby/ruby](https://github.com/ruby/ruby)) - the random number generator
+  (`rubyMtInitGenrand`, `rubyMtNextState`, `rubyGenrandInt32`) and the Ruby
+  1.8 hash iteration order (`ruby18HashOrder`) in `cpp/src/game/game.cpp`
+  are C++ adaptations of Ruby 1.8's `random.c`, `st.c` and `hash.c`. The
+  Mersenne Twister is by Takuji Nishimura and Makoto Matsumoto. Ruby's
+  source is available under the Ruby License or the BSD 2-Clause License.
+- **RPG Maker VX data references**
+  - [OpenRGSS Tilemap documentation](https://www.rubydoc.info/gems/openrgss/Tilemap)
+    - VX tile ID ranges, autotile composition and tilemap layers.
+  - [rpg-maker.fr VX resource specifications](http://www.rpg-maker.fr/dl/monos/aide/vx/source/rpgvx/resource.html)
+    and [RGSS reference](https://www.rpg-maker.fr/dl/monos/aide/vx/source/rgss/gc_tilemap.html)
+    - tileset and windowskin layout.
+  - [Tiled issue #1022](https://github.com/mapeditor/tiled/issues/1022) -
+    VX autotile block layout.
+  - [The Power to Bring Light: Autotiles - Formats and Algorithms](https://thepowertobringlight.blogspot.com/2016/11/autotiles-formats-and-algorithms.html)
+    - autotile formats and lookup.
+  - RPG Maker Web forum "Autotile Tile IDs"
+    ([2846](https://forums.rpgmakerweb.com/threads/autotile-tile-ids.2846/),
+    [2829](https://forums.rpgmakerweb.com/threads/autotile-tile-ids.2829/))
+    and the RPG Maker Web blog articles on
+    [windowskins](https://rpgmakerweb.com/blog/what-makes-up-a-windowskin)
+    and
+    [autotiles](http://blog.rpgmakerweb.com/tutorials/anatomy-of-an-autotile/)
+    - tile and windowskin layout.
+  - [pokemon-essentials](https://github.com/Maruno17/pokemon-essentials) -
+    RGSS animation script checked for frame and cell layout.
+- **Third-party code**
+  - [SDL2](https://github.com/libsdl-org/SDL) by Sam Lantinga and
+    contributors, zlib license - window, input, audio and the dummy drivers
+    used by the tests. The SDL source, wiki, issue tracker and release notes
+    were also read for the Steam virtual gamepad hint, Steam Game Mode
+    handling and the dummy display size. See `SDL2-LICENSE.txt` in the
+    package.
+  - [stb](https://github.com/nothings/stb) by Sean Barrett and contributors,
+    public domain or MIT - `stb_vorbis` and `stb_truetype` in
+    `cpp/third_party`.
+  - [dr_libs](https://github.com/mackron/dr_libs) by David Reid, public
+    domain or MIT-0 - `dr_mp3` was used for MP3 decoding in early
+    development.
+- **Build, CI and platform references** - these informed the build scripts,
+  CI and release tooling only, not the game code:
+  [ValveSoftware/steam-devices](https://github.com/ValveSoftware/steam-devices)
+  Steam Input udev rules;
+  [forest0923: Steam Deck note](https://forest0923.github.io/memo/en/blog/steamdeck);
+  the [GitHub CLI](https://github.com/cli/cli) source and manual;
+  [msys2/setup-msys2](https://github.com/msys2/setup-msys2) and
+  packages.msys2.org; the
+  [mostlynerdless.de article on GitHub download statistics](https://mostlynerdless.de/blog/2026/09/08/what-do-github-download-statistics-really-mean);
+  and
+  [parttimenerd/download-count-experiment](https://github.com/parttimenerd/download-count-experiment).
+  Local test builds also used
+  [LLVM MinGW](https://github.com/mstorsjo/llvm-mingw),
+  [winlibs_mingw](https://github.com/brechtsanders/winlibs_mingw) and
+  [Kron4ek/Wine-Builds](https://github.com/Kron4ek/Wine-Builds).
