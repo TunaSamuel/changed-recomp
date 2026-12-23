@@ -65,9 +65,10 @@ and that the zip is valid. `.github/workflows/windows.yml` runs this build on
 every push and pull request. A second job on `windows-latest` builds the same
 sources with MSYS2 MinGW-w64 GCC and runs the programs: the synthetic test
 suites, the `rmvx` data check on the fixture, a headless client smoke test with
-the dummy video and audio drivers, `--diagnose`, and the `--crash-test` and
-`--assert-test` crash log checks. It uses the same SDL2 2.30.10 MinGW package
-as the release build.
+the dummy video and audio drivers, and the `--crash-test` and `--assert-test`
+crash log checks. Both jobs read the SDL2 package settings and helper script
+from `scripts/sdl2-mingw.sh`, so the test job uses the same SDL2 2.30.10
+MinGW package as the release build.
 
 ### Linux x64 build
 
@@ -532,7 +533,7 @@ checks. The workflow is in `.github/workflows/ci.yml`.
 for every push and pull request and checks the package contents. A second job
 on `windows-latest` builds with MSYS2 MinGW-w64 and SDL2 2.30.10, then runs
 `make test`, `rmvx tests/fixture --check`, the headless client smoke test with
-the dummy drivers, `--diagnose`, and the crash and assertion log tests.
+the dummy drivers, and the crash and assertion log tests.
 `.github/workflows/release.yml` builds both release packages when a `v*` tag
 is pushed, creates the GitHub Release, and writes and checks the SHA-256 table
 in its notes.

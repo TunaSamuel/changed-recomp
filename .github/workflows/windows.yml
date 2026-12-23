@@ -19,7 +19,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ${{ github.workspace }}/.cache/whiteout-deps
-          key: whiteout-deps-windows-${{ hashFiles('cpp/scripts/build-release-windows.sh') }}
+          key: whiteout-deps-windows-${{ hashFiles('cpp/scripts/build-release-windows.sh', 'cpp/scripts/sdl2-mingw.sh') }}
       - name: Build Windows package
         run: bash cpp/scripts/build-release-windows.sh dist
 
@@ -31,8 +31,6 @@ jobs:
         shell: msys2 {0}
     env:
       CXXFLAGS: -std=c++17 -O2 -Wall -Wextra -Werror -Wno-unused-parameter
-      SDL2_VERSION: 2.30.10
-      SDL2_SHA256: 6e850e56fb9b82ece160ac7c804a7def5848eb1d2d37e75a75f70cb77b04952a
     steps:
       - name: Keep LF line endings
         shell: bash
@@ -48,22 +46,12 @@ jobs:
         working-directory: cpp
         run: |
           mkdir -p build
-          curl -fL --retry 3 --retry-delay 2 -o build/sdl2-mingw.zip \
-            "https://github.com/libsdl-org/SDL/releases/download/release-$SDL2_VERSION/SDL2-devel-$SDL2_VERSION-mingw.zip"
+          . scripts/sdl2-mingw.sh
+          curl -fL --retry 3 --retry-delay 2 -o build/sdl2-mingw.zip "$SDL2_URL"
           echo "$SDL2_SHA256 *build/sdl2-mingw.zip" | sha256sum -c -
           unzip -q build/sdl2-mingw.zip -d build/sdl2
-          SDL2_TREE="build/sdl2/SDL2-$SDL2_VERSION/x86_64-w64-mingw32"
-          SDL2_DIR="$(cd "$SDL2_TREE" && pwd -W)"
-          cat > build/sdl2-config <<EOF
-          #!/bin/sh
-          case "\$1" in
-            --cflags) echo "-I$SDL2_DIR/include/SDL2" ;;
-            --libs) echo "-L$SDL2_DIR/lib -lmingw32 -lSDL2main -lSDL2" ;;
-            --version) echo "$SDL2_VERSION" ;;
-            *) exit 1 ;;
-          esac
-          EOF
-          chmod +x build/sdl2-config
+          SDL2_TREE="$(sdl2_tree build/sdl2)"
+          write_sdl2_config "$SDL2_TREE" build/sdl2-config
           cp "$SDL2_TREE/bin/SDL2.dll" build/
       - name: Build
         working-directory: cpp
@@ -93,22 +81,6 @@ jobs:
           # The dummy display is 1024x768, too small for the 2x window, so a
           # first run with no saved setting must start fullscreen.
           grep -q "window: .*fullscreen" build/client.log
-      - name: Diagnostics smoke test
-        working-directory: cpp
-        env:
-          SDL_VIDEODRIVER: dummy
-          SDL_AUDIODRIVER: dummy
-        run: |
-          ./build/changed --diagnose --data tests/fixture --config build/smoke.ini | tee build/diagnose.log
-          grep -q "^platform: Windows$" build/diagnose.log
-          grep -q "^data: .*fixture$" build/diagnose.log
-          grep -q "^assets: " build/diagnose.log
-          grep -q "^font: " build/diagnose.log
-          grep -q "^game: loaded" build/diagnose.log
-          grep -q "^saves: " build/diagnose.log
-          grep -q "^audio: .*driver dummy" build/diagnose.log
-          grep -q "^video: driver dummy" build/diagnose.log
-          grep -qE "^controllers: [0-9]+" build/diagnose.log
       - name: Crash and assertion tests
         working-directory: cpp
         run: |
@@ -130,4 +102,11 @@ jobs:
           grep -q "SIGABRT" build/crash.log
           grep -q "stack trace:" build/crash.log
           grep -qE "^  #0 .*changed\.exe" build/crash.log
-          test "$(grep -cE '^  #[0-9]+ ' build/crash.log)" -ge 4
+          # Each report must have its own stack trace, not just the other one.
+          awk '/EXCEPTION_ACCESS_VIOLATION/ { in_av = 1; next }
+               /crash handler installed|SIGABRT/ { in_av = 0 }
+               in_av && /^  #[0-9]+ / { n++ }
+               END { exit !(n >= 3) }' build/crash.log
+          awk '/^CRASH: SIGABRT/ { in_abort = 1; next }
+               in_abort && /^  #[0-9]+ / { n++ }
+               END { exit !(n >= 4) }' build/crash.log

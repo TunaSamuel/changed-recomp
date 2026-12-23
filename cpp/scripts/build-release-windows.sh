@@ -15,6 +15,9 @@ fi
 
 ROOT=$(cd -- "$(dirname -- "$0")/../.." && pwd)
 CPP="$ROOT/cpp"
+# SDL2_VERSION, SDL2_ARCHIVE, SDL2_URL, SDL2_SHA256 and the sdl2-config
+# helper come from the same file the Windows CI test job uses.
+. "$CPP/scripts/sdl2-mingw.sh"
 OUT_DIR=$1
 mkdir -p "$OUT_DIR"
 OUT_DIR=$(cd -- "$OUT_DIR" && pwd)
@@ -29,10 +32,6 @@ LLVM_VERSION=20261215
 LLVM_ARCHIVE="llvm-mingw-${LLVM_VERSION}-ucrt-ubuntu-22.04-x86_64.tar.xz"
 LLVM_URL="https://github.com/mstorsjo/llvm-mingw/releases/download/${LLVM_VERSION}/${LLVM_ARCHIVE}"
 LLVM_SHA=7f4e94c4c3a22644d55d161c15c3c0cb4aae2373a83af87e460bb8c0af7058be
-SDL_VERSION=2.30.10
-SDL_ARCHIVE="SDL2-devel-${SDL_VERSION}-mingw.zip"
-SDL_URL="https://github.com/libsdl-org/SDL/releases/download/release-${SDL_VERSION}/${SDL_ARCHIVE}"
-SDL_SHA=6e850e56fb9b82ece160ac7c804a7def5848eb1d2d37e75a75f70cb77b04952a
 
 fetch() {
     local url=$1 sha=$2 name=$3 dest="$DEPS/$3"
@@ -46,30 +45,20 @@ fetch() {
 }
 
 fetch "$LLVM_URL" "$LLVM_SHA" "$LLVM_ARCHIVE"
-fetch "$SDL_URL" "$SDL_SHA" "$SDL_ARCHIVE"
+fetch "$SDL2_URL" "$SDL2_SHA256" "$SDL2_ARCHIVE"
 
 rm -rf "${WORK:?}/llvm-mingw" "${WORK:?}/sdl2-mingw" "${WORK:?}/build" "${WORK:?}/package" "${WORK:?}/bin"
 mkdir -p "$WORK/llvm-mingw" "$WORK/sdl2-mingw" "$WORK/bin"
 tar -xJf "$DEPS/$LLVM_ARCHIVE" --strip-components=1 -C "$WORK/llvm-mingw"
-unzip -q "$DEPS/$SDL_ARCHIVE" -d "$WORK/sdl2-mingw"
+unzip -q "$DEPS/$SDL2_ARCHIVE" -d "$WORK/sdl2-mingw"
 
 LLVM="$WORK/llvm-mingw"
-SDL2="$WORK/sdl2-mingw/SDL2-${SDL_VERSION}/x86_64-w64-mingw32"
+SDL2="$(sdl2_tree "$WORK/sdl2-mingw")"
 if [ ! -f "$SDL2/bin/SDL2.dll" ] || [ ! -f "$SDL2/lib/libSDL2.a" ]; then
     echo "error: SDL2 MinGW package layout is not as expected" >&2
     exit 1
 fi
-
-cat > "$WORK/bin/sdl2-config" <<EOF
-#!/bin/sh
-case "\$1" in
-  --cflags) echo "-I$SDL2/include/SDL2" ;;
-  --libs) echo "-L$SDL2/lib -lmingw32 -lSDL2main -lSDL2" ;;
-  --version) echo "$SDL_VERSION" ;;
-  *) exit 1 ;;
-esac
-EOF
-chmod +x "$WORK/bin/sdl2-config"
+write_sdl2_config "$SDL2" "$WORK/bin/sdl2-config"
 
 echo "Building Whiteout for Windows x64"
 if ! make -C "$CPP" -j"$JOBS" BUILD="$WORK/build" \
