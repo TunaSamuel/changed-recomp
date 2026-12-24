@@ -123,7 +123,7 @@ appended to the JSON, and text the game no longer uses stays in the file with
    visible text has the value instead.
    Keep message codes such as `\N[1]`, `\V[5]` and `\C[1]` in the translation
    when they appear in `source`. Use `\n` inside the JSON string for an
-   explicit line break. Each row is one line of the message box. Your
+   explicit line break. Each row is one source text line. Your
    translation can be longer or shorter than the source text: when a
    translation JSON is active (at least one row has a translation), every
    line wraps to the window width and the rest continues on the next page
