@@ -20,6 +20,10 @@ make client     # builds build/changed (needs SDL2)
 and `build/parity`. Set `SDL2_CONFIG=/path/to/sdl2-config` to use another
 SDL2 install.
 
+Whiteout can load a translation JSON file selected by `[Whiteout] Language`
+in `Game.ini`; see the short tutorial in
+[ENHANCEMENTS.md](ENHANCEMENTS.md#short-tutorial-make-a-translation-json).
+
 ## Checks
 
 ```

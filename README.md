@@ -114,6 +114,26 @@ can be changed in F1 → Controls, and F1 → Controller map shows the controlle
 layout. The full input table and the other settings are in
 [the technical reference](cpp/TECHNICAL.md#controls-and-options).
 
+## Translations
+
+Whiteout can load a translation JSON file instead of showing the original
+game text. Run `rmvx <game-folder> --translation-json <file>` to make a JSON
+with every text line. Fill in the `translation` fields, then add this to your
+game's `Game.ini` (or to `game_settings.ini` next to `config.ini`):
+
+```ini
+[Whiteout]
+Language=german
+```
+
+`german` finds `Translations/german.json` in your game folder. `Language=off`
+keeps the original text. A missing or broken file prints a warning and the
+game shows the original text. Long translated lines wrap inside the message
+window and continue on the next page after four lines. Title and choice
+labels stay on one row and shrink or get `..` if they are too long. The short
+tutorial is in
+[the enhancements guide](cpp/ENHANCEMENTS.md#short-tutorial-make-a-translation-json).
+
 ## Known differences from the original
 
 - On small displays and in Steam's Game Mode, Whiteout starts fullscreen by

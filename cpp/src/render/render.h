@@ -43,6 +43,9 @@ public:
     void drawMap(game::Game &g);
     // Draws the message/choice window.
     void drawMessage(game::Game &g);
+    // Width in pixels of a line of text in the dialogue font (0 without a
+    // loaded font). The client uses this to wrap long message lines.
+    int textWidth(const std::string &utf8) const;
     // Draws the screen flash and fade. On the map screen it runs after
     // drawMap and before drawMessage, as in VX: the map and pictures fade,
     // but message text stays visible (needed by fade-out + text scenes).
@@ -130,7 +133,6 @@ private:
                         int maxChars = -1);
     void drawTextFitted(int x, int topY, int maxWidth, const std::string &utf8,
                         const SDL_Color &color);
-    int textWidth(const std::string &utf8) const;
     int textWidthScaled(const std::string &utf8, float scale) const;
     // Cached rounded advance of one codepoint at a font scale.
     int glyphAdvance(int codepoint, float scale) const;

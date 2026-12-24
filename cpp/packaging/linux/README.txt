@@ -312,6 +312,23 @@ run time, and \N[1] shows the chosen name. The game's script files are never
 changed. Game.ini writes from the game's IniUtil.write calls go to
 game_settings.ini next to config.ini; the game copy's Game.ini is only read.
 
+Translations
+------------
+Whiteout can show translated game text from a JSON file. Make one with:
+  ./rmvx <game-folder> --translation-json <game-folder>/Translations/german.json
+Fill the "translation" field for each row, then add to Game.ini (or to
+game_settings.ini next to config.ini):
+  [Whiteout]
+  Language=german
+A name finds NAME.json in the game folder, the data folder, the settings
+folder or their Translations subfolders; a relative path or a full path also
+works. Language=off keeps the original text. A missing or broken file prints
+a warning and the original text stays. Long translated lines wrap inside the
+message window and continue on the next page after four lines. Title and
+choice labels stay on one row and shrink or get '..' if they are too long.
+The generator creates missing folders for the output file. Whiteout never
+changes the game folder.
+
 Known differences from the original
 -----------------------------------
 - On small displays and in Steam's Game Mode, Whiteout starts fullscreen by

@@ -37,7 +37,7 @@ for args_file in tests/cases/*.args; do
         [ -n "$line" ] && args+=("$line")
     done < "$args_file"
 
-    "$BIN" "$GAME_DIR" --trace-json "$actual" "${args[@]}" \
+    "$BIN" "$GAME_DIR" --trace-json "$actual" --no-translation "${args[@]}" \
         >"$tmpdir/$name.log" 2>&1
     status=$?
     if [ $status -ne 0 ]; then

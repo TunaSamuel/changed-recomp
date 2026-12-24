@@ -1,5 +1,7 @@
 #include "render.h"
 
+#include "game/message_text.h"
+
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -1239,7 +1241,7 @@ void Renderer::drawMessage(game::Game &g) {
     SDL_Color normal = textColor(0);
     if (g.messageBox.active) {
         int textX = wx + 16;
-        int contentW = ww - 32;
+        int contentW = game::kMessageTextWidth;
         if (!g.messageBox.faceName.empty()) {
             SDL_Texture *face = texture("Faces", g.messageBox.faceName);
             if (face) {
@@ -1248,7 +1250,7 @@ void Renderer::drawMessage(game::Game &g) {
                 SDL_Rect dst{wx + 16, wy + 16, 96, 96};
                 SDL_RenderCopy(sdl_, face, &src, &dst);
                 textX = wx + 16 + 112;   // Window_Message: @contents_x = 112
-                contentW -= 112;
+                contentW = game::kMessageFaceTextWidth;
             }
         }
         int remaining = g.messageBox.done ? -1 : g.messageBox.charsShown;
@@ -1316,7 +1318,9 @@ void Renderer::drawMessage(game::Game &g) {
         for (int i = 0; i < static_cast<int>(options.size()) && i < 4; ++i) {
             int rowY = wy + 16 + i * 24;
             if (i == g.choiceBox.cursor) drawCursorRect(wx + 12, rowY, ww - 24, 24, 255, g.frameCount);
-            drawText(wx + 32, rowY, options[i], normal);
+            // Choice labels stay on one row; long translations use the 12 px
+            // font and are cut with ".." when they still do not fit.
+            drawTextFitted(wx + 32, rowY, ww - 48, options[i], normal);
         }
         // Options below the fourth are shown as a simple count marker.
         if (options.size() > 4) {
@@ -1345,14 +1349,15 @@ void Renderer::drawTitle(game::Game &g, int cursor, bool continueEnabled, int op
     drawWindow(wx, wy, ww, wh, 210 * open / 255);
     if (open >= 250)
         drawCursorRect(wx + 16, wy + 16 + cursor * 24, ww - 32, 24, open, g.frameCount);
-    const std::string items[3] = {g.db.system.newGameLabel, g.db.system.continueLabel,
-                                  g.db.system.shutdownLabel};
+    const std::string items[3] = {g.localizeText(g.db.system.newGameLabel),
+                                  g.localizeText(g.db.system.continueLabel),
+                                  g.localizeText(g.db.system.shutdownLabel)};
     SDL_Color base = textColor(0);
     for (int i = 0; i < 3; ++i) {
         SDL_Color color = base;
         if (i == 1 && !continueEnabled) color.a = 128;
         color.a = static_cast<Uint8>(color.a * open / 255);
-        drawText(wx + 20, wy + 16 + i * 24, items[i], color);
+        drawTextFitted(wx + 20, wy + 16 + i * 24, ww - 28, items[i], color);
     }
 }
 

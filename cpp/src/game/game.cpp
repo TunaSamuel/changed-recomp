@@ -1,6 +1,7 @@
 #include "game.h"
 
 #include "asset/png_write.h"
+#include "game/message_text.h"
 #include "platform/atomic_file.h"
 #include "rgss/inflate.h"
 #include "rgss/marshal.h"
@@ -1253,6 +1254,7 @@ bool Game::load(const std::string &dir, std::string &error) {
     if (variables.size() < 1001) variables.resize(1001, 0);
     mapInterp.g = this;
     loadAchievements();
+    loadTranslation();
     return true;
 }
 
@@ -2013,7 +2015,7 @@ std::string Game::debugEventPreview(const rpg::EventData &data) const {
     if (!picked) return "";
     for (const rpg::EventCommand &c : picked->list) {
         if (c.code != 401 && c.code != 405) continue;
-        std::string text = c.s(0);
+        std::string text = localizeText(c.s(0));
         std::string out;
         for (size_t i = 0; i < text.size(); ++i) {
             if (text[i] == '\\' && i + 1 < text.size()) {
@@ -2597,6 +2599,10 @@ bool Game::evalScriptCondition(const std::string &raw) const {
     return value < rhs;
 }
 
+std::string Game::localizeText(const std::string &text) const {
+    return translation.translate(text);
+}
+
 // Expands the RGSS message control codes (\C, \V, \N, \G ...) so the text
 // reads correctly in a terminal.
 std::string Game::formatText(const std::string &text) const {
@@ -2654,7 +2660,7 @@ std::string Game::formatText(const std::string &text) const {
 }
 
 void Game::message(const std::string &text) {
-    std::string line = formatText(text);
+    std::string line = formatText(localizeText(text));
     transcript.push_back(line);
     traceText(line);
     if (quiet) return;
@@ -2663,8 +2669,11 @@ void Game::message(const std::string &text) {
 }
 
 void Game::choice(const std::vector<std::string> &options, int &answer, int cancelType) {
+    std::vector<std::string> localized;
+    localized.reserve(options.size());
     for (size_t i = 0; i < options.size(); ++i) {
-        std::string line = "  [" + std::to_string(i + 1) + "] " + options[i];
+        localized.push_back(localizeText(options[i]));
+        std::string line = "  [" + std::to_string(i + 1) + "] " + formatText(localized.back());
         transcript.push_back(line);
         if (!quiet) std::printf("%s\n", line.c_str());
     }
@@ -2685,7 +2694,7 @@ void Game::choice(const std::vector<std::string> &options, int &answer, int canc
         if (!options.empty())
             answer = std::max(0, std::min<int>(answer, static_cast<int>(options.size()) - 1));
     }
-    traceChoice(options, answer);
+    traceChoice(localized, answer);
 }
 
 static int utf8Count(const std::string &s) {
@@ -4607,19 +4616,38 @@ bool Game::showMessage(const std::vector<std::string> &lines, const std::string 
                        int faceIndex, int background, int position) {
     if (!interactive) return false;
     messageBox = MessageState{};
+    // Window_Message: 544 px window with 16 px padding; a face uses 96 px plus
+    // 16 px gap, so the text area is 512 px or 400 px wide.
+    const int wrapWidth = face.empty() ? kMessageTextWidth : kMessageFaceTextWidth;
     for (const std::string &l : lines) {
-        std::string text = formatText(l);
+        std::string translated = localizeText(l);
+        std::string text = formatText(translated);
         traceText(text);
-        // The game centres lines by putting spaces in front. Strip them and
-        // centre those lines properly in the window instead.
-        size_t spaces = text.find_first_not_of(' ');
-        if (spaces == std::string::npos) spaces = text.size();
-        if (spaces >= 2) {
-            messageBox.lines.push_back(text.substr(spaces));
-            messageBox.centerLine.push_back(1);
-        } else {
-            messageBox.lines.push_back(text);
-            messageBox.centerLine.push_back(0);
+        if (translated == l) {
+            // Untranslated lines keep the original one-line layout and
+            // centring, so a game without a translation is unchanged.
+            size_t spaces = text.find_first_not_of(' ');
+            if (spaces == std::string::npos) spaces = text.size();
+            if (spaces >= 2) {
+                messageBox.lines.push_back(text.substr(spaces));
+                messageBox.centerLine.push_back(1);
+            } else {
+                messageBox.lines.push_back(text);
+                messageBox.centerLine.push_back(0);
+            }
+            continue;
+        }
+        bool centerFromSource = false;
+        {
+            std::string original = formatText(l);
+            size_t spaces = original.find_first_not_of(' ');
+            if (spaces == std::string::npos) spaces = original.size();
+            centerFromSource = spaces >= 2;
+        }
+        for (const MessageLine &line :
+             wrapMessageText(text, centerFromSource, wrapWidth, measureText)) {
+            messageBox.lines.push_back(line.text);
+            messageBox.centerLine.push_back(line.centered ? 1 : 0);
         }
     }
     messageBox.faceName = face;
@@ -4645,7 +4673,10 @@ void Game::updateMessage() {
         if (messageBox.charsShown >= messageBox.pageChars) messageBox.done = true;
         else return;
     }
-    if (messageBox.numberPending) {
+    // A Show Text followed by Input Number opens the number window after its
+    // last page. A long translation can add pages, so show them first.
+    if (messageBox.numberPending &&
+        messageBox.page + 4 >= static_cast<int>(messageBox.lines.size())) {
         messageBox.numberPending = false;
         startNumberInput(messageBox.numberVarId, messageBox.numberDigits);
         return;
@@ -4660,11 +4691,16 @@ void Game::updateMessage() {
 void Game::acceptMessage() {
     if (!messageBox.active) return;
     if (numberInput.active) return;
-    if (!messageBox.done || messageBox.numberPending) {
+    if (!messageBox.done) {
         messageBox.charsShown = messageBox.pageChars;
         messageBox.done = true;
         return;
     }
+    // On the last page of a Show Text + Input Number message the text box
+    // stays open; updateMessage opens the number window instead.
+    if (messageBox.numberPending &&
+        messageBox.page + 4 >= static_cast<int>(messageBox.lines.size()))
+        return;
     int next = messageBox.page + 4;
     if (next < static_cast<int>(messageBox.lines.size())) {
         messageBox.page = next;
@@ -4752,10 +4788,13 @@ bool Game::choose(const std::vector<std::string> &options, int &answer, int canc
         choice(options, answer, cancelType);
         return true;
     }
+    std::vector<std::string> localized;
+    localized.reserve(options.size());
+    for (const std::string &o : options) localized.push_back(localizeText(o));
     if (!choiceBox.active) {
         choiceBox = ChoiceState{};
         choiceBox.active = true;
-        for (const std::string &o : options) choiceBox.options.push_back(formatText(o));
+        for (const std::string &o : localized) choiceBox.options.push_back(formatText(o));
         choiceBox.cursor = 0;
         choiceBox.result = -1;
         choiceBox.cancelType = cancelType;
@@ -4763,7 +4802,7 @@ bool Game::choose(const std::vector<std::string> &options, int &answer, int canc
             // Number input has no list to pick from: use the default.
             answer = defaultChoice;
             choiceBox.active = false;
-            traceChoice(options, answer);
+            traceChoice(localized, answer);
             return true;
         }
     }
@@ -4771,7 +4810,7 @@ bool Game::choose(const std::vector<std::string> &options, int &answer, int canc
     // A normal answer is the cursor (0..n-1). Cancel already turned into
     // cancelType - 1 when it was pressed, which can be 4 for When Cancel.
     answer = std::max(0, choiceBox.result);
-    traceChoice(options, answer);
+    traceChoice(localized, answer);
     choiceBox = ChoiceState{};
     return true;
 }
@@ -4871,6 +4910,38 @@ void Game::iniSet(const std::string &section, const std::string &key, const std:
     for (const std::string &l : lines) data += l + "\n";
     std::string error;
     platform::writeFileAtomic(path, data, error);
+}
+
+bool Game::loadTranslation() {
+    translation = TranslationTable{};
+    language.clear();
+    translationError.clear();
+    if (!useTranslations) return true;
+    std::string value = iniGet("Whiteout", "Language");
+    if (value.empty()) value = iniGet("Game", "Language");
+    if (translationDisabled(value)) return true;
+    language = trimText(value);
+    std::string settingsDir;
+    if (!iniStorePath.empty()) settingsDir = std::filesystem::path(iniStorePath).parent_path().string();
+    std::string path = findTranslationFile(language, dataDir, settingsDir);
+    if (path.empty()) {
+        translation.language = language;
+        translationError = "language \"" + language + "\": translation file not found";
+        return false;
+    }
+    if (!loadTranslationFile(path, language, translation, translationError)) {
+        translation = TranslationTable{};
+        translation.language = language;
+        return false;
+    }
+    return true;
+}
+
+std::string Game::translationStatus() const {
+    if (!translationError.empty()) return translationError;
+    if (translation.path.empty()) return "off";
+    return language + " (" + std::to_string(translation.strings) + " strings) from " +
+           translation.path;
 }
 
 void Game::script(const std::string &code, Interpreter *interp) {

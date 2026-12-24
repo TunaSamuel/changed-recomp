@@ -90,16 +90,84 @@ run time in dialogue (`Colin`, `柯林` and `\N[1]`); the game copy is never
 modified. Game.ini writes from `IniUtil.write` go to `game_settings.ini` next
 to `config.ini`, with the original `Game.ini` as read-only defaults.
 
-### Translation JSON generator
+### Translations
 
-`rmvx <game-dir> --translation-json FILE` lists all event and title text
+Whiteout can show a translation of the game text without changing the game
+copy. `rmvx <game-dir> --translation-json FILE` lists all event and title text
 stored in the game data, in game order (title labels, then maps by ID, then
 common events), and writes a JSON file with a `source` and an empty
-`translation` field for each string. Run it
-again after a game update: finished translations stay, new text is marked
-`[new ...]` on the console and appended to the JSON, and text the game no
-longer uses stays in the file with `"obsolete": true`. The game copy is never
-changed.
+`translation` field for each string. Run it again after a game update:
+finished translations stay, new text is marked `[new ...]` on the console and
+appended to the JSON, and text the game no longer uses stays in the file with
+`"obsolete": true`. The game copy is never changed.
+
+#### Short tutorial: make a translation JSON
+
+1. Run the generator from a terminal. This example writes
+   `Translations/german.json` in your game folder (the folder is created if
+   needed, or use any other path):
+
+   ```
+   rmvx /path/to/game --translation-json /path/to/game/Translations/german.json
+   ```
+
+2. Open the JSON file in a text editor. Each row in `"strings"` has a `where`
+   place, the original `source` text and an empty `translation`. Put your
+   translated text in `"translation"`. Do not change `"source"` or `"where"`.
+   Leave `"translation"` empty to show the original text for that row.
+   Keep message codes such as `\N[1]`, `\V[5]` and `\C[1]` in the translation
+   when they appear in `source`. Use `\n` inside the JSON string for an
+   explicit line break. Long translated lines wrap inside the message window
+   and continue on the next page after four lines, so you do not need to add
+   line breaks for width. Title and choice labels stay on one row; a long
+   label uses the smaller menu font and is cut with `..` if it still does not
+   fit, so keep choice labels short.
+
+   ```json
+   {
+     "where": "title: new game",
+     "source": "New Game",
+     "translation": "Neues Spiel"
+   }
+   ```
+
+3. Add this section to `Game.ini` in your game folder (or to
+   `game_settings.ini` next to `config.ini`, which wins over `Game.ini`):
+
+   ```ini
+   [Whiteout]
+   Language=german
+   ```
+
+   A name without folders finds `german.json` in the game folder, the data
+   folder, the settings folder (where `config.ini` is) or a `Translations`
+   folder inside one of them. A value with folders or a full path, such as
+   `Language=Translations/german.json` or an absolute path, is used as given
+   from the game folder. `Language=off`, `none`, `original` or no option
+   shows the original text. `Language=...` in the existing `[Game]` section
+   also works.
+
+4. Start Whiteout. Whiteout prints the translation file it loaded. A missing
+   or broken file prints a warning and the game keeps the original text.
+
+After a game update, run the same `--translation-json` command on the same
+file. Existing rows and translations stay, new strings show with `[new ...]`
+and are appended at the end, and removed strings get `"obsolete": true`.
+Obsolete rows and empty translations are skipped when the game runs.
+
+### Dialogue wrapping and paging
+
+Message lines that a translation replaces wrap inside the message window
+instead of running past its edge. Lines the translation leaves unchanged
+keep the original one-row layout. Latin words move to the next line at a
+space when possible, CJK text breaks between characters, and an explicit
+newline in a translation starts a new line. Lines that the game pads with
+leading spaces to centre stay centred after translation. Four wrapped lines
+fit on a page; the rest scroll to the next page when you press the action
+button, as in VX. A long Show Text followed by Input Number shows its later
+pages before the number window opens. Title labels and choice labels stay on
+one row: a long label uses the smaller menu font and is cut with `..` when
+it still does not fit.
 
 ### Keyboard controls
 

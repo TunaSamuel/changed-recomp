@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
+#include <functional>
 #include <map>
 #include <memory>
 #include <string>
@@ -13,6 +14,7 @@
 #include <vector>
 
 #include "asset/asset.h"
+#include "game/translation.h"
 #include "rpg/rpg.h"
 
 namespace game {
@@ -292,6 +294,23 @@ struct Game {
     std::string iniGet(const std::string &section, const std::string &key) const;
     void iniSet(const std::string &section, const std::string &key, const std::string &value);
 
+    // Translation JSON selected by [Whiteout] Language in Game.ini (with
+    // [Game] Language as a fallback). An empty table or a value of off, none
+    // or original shows the original text. A missing or malformed file never
+    // stops the game: translationError says what happened and the original
+    // text stays in use.
+    TranslationTable translation;
+    std::string language;          // configured language value; empty when off
+    std::string translationError;  // non-empty when the selected file failed
+    // Tools that compare against the original game (parity, sweep, golden
+    // traces, the JSON generator) turn this off before load().
+    bool useTranslations = true;
+    bool loadTranslation();
+    std::string localizeText(const std::string &text) const;
+    // One-line status for startup logs, rmvx --info and --diagnose:
+    // "off", the load error, or "<language> (<n> strings) from <path>".
+    std::string translationStatus() const;
+
     // --- next scene request (Save screen, command 352) ----------------------
     // Scene_Map#update_scene_change consumes it, and the interpreter waits
     // until the client opens the Save screen and clears the request.
@@ -436,8 +455,15 @@ struct Game {
     // `interactive` is false (the headless tools), messages print and advance
     // at once, as before.
     bool interactive = false;
+    // Pixel width of one line for dialogue wrapping. The windowed client
+    // points it at the renderer's font; when empty (headless tools and
+    // tests), the default matches Unifont's 8 px narrow and 16 px wide glyphs.
+    std::function<int(const std::string &)> measureText;
     struct MessageState {
         bool active = false;
+        // Wrapped visual lines of the current Show Text command. Four lines
+        // fit on one page; further lines are shown on the next page, as in VX
+        // Window_Message (MAX_LINE = 4). Long translated lines wrap here.
         std::vector<std::string> lines;
         std::string faceName;
         int faceIndex = 0;

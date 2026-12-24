@@ -49,6 +49,7 @@ static void usage(const char *prog) {
         "  --dump FILE      write maps, events, pages and commands as JSON ('-' = stdout)\n"
         "  --translation-json FILE\n"
         "                   list all game text in order and write/update a translation JSON\n"
+        "  --no-translation ignore [Whiteout] Language and use the source text\n"
         "  --trace-json FILE  write a stable JSON-lines trace ('-' = stdout)\n"
         "  --save-dir DIR   folder holding Saves/ files (default: Saves/ next to the data)\n"
         "  --convert-saves  convert every SaveN.rvdata (with no .csave) to .csave and exit\n"
@@ -80,6 +81,7 @@ static void printInfo(game::Game &g) {
         db.releaseMapsExcept(0);
     }
     std::printf("map events: %d  event commands: %d\n", events, commands);
+    std::printf("translation: %s\n", g.translationStatus().c_str());
     std::printf("party:");
     for (int id : g.party) {
         const rpg::Actor *a = db.actor(id);
@@ -245,6 +247,7 @@ int main(int argc, char **argv) {
     int mapId = -1, startX = -1, startY = -1, frames = -1;
     bool trace = false, info = false, listEvents = false, view = false, assetReport = false;
     bool dataCheck = false, keysWait = false, convertSaves = false, sweep = false;
+    bool noTranslation = false;
     int sweepFrames = 120;
     std::vector<int> choices;
     std::string keys;   // scripted key presses, for replays and tests
@@ -269,6 +272,7 @@ int main(int argc, char **argv) {
         else if (a == "--check") dataCheck = true;
         else if (a == "--sweep") sweep = true;
         else if (a == "--sweep-frames") sweepFrames = std::atoi(next());
+        else if (a == "--no-translation") noTranslation = true;
         else if (a == "--keys-wait") keysWait = true;
         else if (a == "--dump") dumpFile = next();
         else if (a == "--translation-json") translationFile = next();
@@ -301,11 +305,16 @@ int main(int argc, char **argv) {
     g.choiceQueue = choices;
     g.assetDir = assetsDir;
     g.randomSeed = seed;
+    // Sweeps and JSON generation compare the source game; only interactive
+    // and trace runs apply the Game.ini language.
+    if (noTranslation || sweep || !translationFile.empty()) g.useTranslations = false;
     std::string error;
     if (!g.load(dir, error)) {
         std::fprintf(stderr, "rmvx: cannot load game: %s\n", error.c_str());
         return 1;
     }
+    if (!g.translationError.empty())
+        std::fprintf(stderr, "rmvx: translation: %s\n", g.translationError.c_str());
     if (!saveDirArg.empty()) {
         g.saveDir = saveDirArg;
         g.loadAchievements();

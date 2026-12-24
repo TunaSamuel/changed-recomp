@@ -1684,6 +1684,9 @@ static bool captureWhiteout(const fs::path &gameDir, const std::string &mode,
     g.interactive = false;
     g.randomSeed = 12345;
     g.defaultChoice = 0;
+    // Parity compares text and event state with the original game, which has
+    // no Whiteout translation option. Always trace the source game text.
+    g.useTranslations = false;
     if (!g.load(dataDir.string(), error)) return false;
     if (!g.beginTrace(outPath.string(), error)) return false;
     // Every scenario starts from the same PRNG state, so slot order does not

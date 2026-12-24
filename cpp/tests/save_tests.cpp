@@ -1216,6 +1216,30 @@ void testTranslationJson(const std::string &fixture, const fs::path &tmp) {
     check(escaped.total == 8 && escaped.obsolete == 1,
           "translation: duplicate row is stored once");
 
+    // UTF-8 with a byte order mark (Notepad "UTF-8 with BOM") is accepted
+    // and written back without the mark.
+    const std::string bom =
+        "\xEF\xBB\xBF{\"format\":1,\"strings\":["
+        "{\"source\":\"Continue\",\"translation\":\"Weiter\"}]}";
+    check(writeBytes(path, bom), "translation: write BOM JSON");
+    tools::TranslationReport bomReport;
+    error.clear();
+    check(tools::writeTranslationJson(db, path, bomReport, error, false),
+          "translation: merge BOM JSON: " + error);
+    std::string bomRaw;
+    check(readBytes(path, bomRaw) && !bomRaw.empty() && bomRaw[0] == '{' &&
+              bomRaw.find("\"translation\": \"Weiter\"") != std::string::npos &&
+              bomReport.total == 7 && bomReport.added == 6 && bomReport.translated == 1,
+          "translation: BOM JSON keeps its translation and drops the mark");
+
+    // Missing output folders are created for the generator command.
+    const fs::path nested = tmp / "new" / "folder" / "translations.json";
+    tools::TranslationReport nestedReport;
+    error.clear();
+    check(tools::writeTranslationJson(db, nested.string(), nestedReport, error, false) &&
+              fs::is_regular_file(nested) && nestedReport.total == 7,
+          "translation: generator creates missing output folders: " + error);
+
     // A broken file is reported and left untouched.
     check(writeBytes(path, "{not json"), "translation: write broken JSON");
     tools::TranslationReport broken;

@@ -29,7 +29,8 @@ CLIENT_LIBS += -ldbghelp
 endif
 
 LIB_SRC := src/rgss/marshal.cpp src/rgss/inflate.cpp src/asset/asset.cpp src/asset/png_write.cpp \
-           src/rpg/rpg.cpp src/game/game.cpp src/platform/atomic_file.cpp src/platform/config.cpp
+           src/rpg/rpg.cpp src/game/game.cpp src/game/message_text.cpp \
+           src/game/translation.cpp src/platform/atomic_file.cpp src/platform/config.cpp
 LIB_OBJ := $(patsubst src/%.cpp,$(BUILD)/%.o,$(LIB_SRC)) $(BUILD)/third_party/stb_vorbis.o
 
 CLIENT_SRC := src/app/client.cpp src/app/playtest.cpp src/platform/window.cpp src/platform/input.cpp \
@@ -123,7 +124,7 @@ check: all
 # Runs every event page and common event in a clean state. Needs a game copy.
 sweep: all
 	@if [ -f "$${RMVX_GAME_DIR:-..}/System.rvdata" ]; then \
-		./build/rmvx "$${RMVX_GAME_DIR:-..}" --sweep; \
+		./build/rmvx "$${RMVX_GAME_DIR:-..}" --sweep --no-translation; \
 	else \
 		echo "sweep: skipped (no game data; set RMVX_GAME_DIR to your own copy)"; \
 	fi
@@ -138,7 +139,7 @@ test: all $(SAVE_TESTS) $(GAME_TESTS) $(PLAYTEST_TESTS) $(DASH_TESTS) $(SDL_TEST
 		SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy ./$(WINDOW_TESTS) && \
 		SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy ./$(RENDER_TESTS); \
 	fi
-	./$(BUILD)/rmvx tests/fixture --sweep > $(BUILD)/sweep.log
+	./$(BUILD)/rmvx tests/fixture --sweep --no-translation > $(BUILD)/sweep.log
 	cat $(BUILD)/sweep.log
 	grep -q "56/56 command codes in the game executed (56 known)$$" $(BUILD)/sweep.log
 	bash tests/run_tests.sh

@@ -258,6 +258,60 @@ difference from the original game, which always opens in its 544x416 window.
 F1 window settings and `--scale` or `--fullscreen` override the automatic
 choice.
 
+## Translations
+
+Whiteout can replace the game's title labels, Show Text lines and Show
+Choices labels with a translation JSON file. The file is made by
+`rmvx <game-dir> --translation-json FILE` (see the short tutorial in
+[ENHANCEMENTS.md](ENHANCEMENTS.md#short-tutorial-make-a-translation-json)).
+
+Select the file with `[Whiteout] Language=VALUE` in `Game.ini`. The settings
+copy `game_settings.ini` next to `config.ini` is read first, then the game
+copy's `Game.ini`; `[Game] Language=VALUE` is a fallback when `[Whiteout]`
+has no value. An empty value, `off`, `none` or `original` (any case) keeps the
+original text. Any other value is a language name or file path: a name
+without `.json` gets that suffix. An absolute path is used as it is. A
+relative path is checked in the game folder (the parent of `Data`), the data
+folder and the settings folder (the folder of `game_settings.ini`), in that
+order; in each folder Whiteout tries `VALUE` first and then
+`Translations/VALUE`. So `Language=german` finds
+`<game>/Translations/german.json`, and `Language=Translations/german.json`
+works from the game folder.
+
+The runtime reader uses `format` 1 and accepts an optional UTF-8 byte order
+mark. It skips rows with `"obsolete": true` and rows with an empty
+`translation`; for duplicate `source` strings the first non-empty translation
+wins. The lookup uses the exact `source` text before message codes and the
+player name are expanded, so translations may keep codes such as `\N[1]` and
+`\V[5]`. Title labels are translated on the title screen, Show Text lines on
+the map and in the headless tools, and Show Choices labels in the choice
+window. Whiteout prints the loaded file at startup (and `rmvx --info` shows
+its status). A missing or malformed file prints a warning, sets no
+translation table, and shows the original text; it never stops the game or
+fails `rmvx`. `--diagnose` prints the translation status.
+`rmvx --no-translation`, the sweep, the JSON generator, the golden test
+runner and `parity` ignore the language option, so their output and traces
+stay comparable with the original game.
+
+A Show Text line that a translation replaces wraps to the window text width:
+512 px, or 400 px when the message has a face (shared constants
+`kMessageTextWidth` and `kMessageFaceTextWidth` in `game/message_text.h`). The
+windowed client measures with the loaded font; the headless tools and tests
+use Unifont's 8 px narrow and 16 px wide glyphs. Latin text breaks at a space
+when a word does not fit and splits a word that is wider than the line; CJK
+text breaks between characters. Spaces at a line break are dropped. A `\n` in
+the translation starts a new line, and a line whose source is centred with
+leading spaces stays centred (the translation keeps the centre flag without
+needing the spaces). A line the translation leaves unchanged keeps the
+original one-row layout, so the game without a language option is not
+changed. Four wrapped lines fit on a page; further lines scroll to a new
+page on the action button, matching VX `Window_Message` `MAX_LINE = 4`. The
+typewriter count includes all wrapped lines of the page. A Show Text followed
+by Input Number (command 103) shows all its wrapped pages and opens the
+number window only on the last page. Title labels and choice labels stay on
+one row; a long label is drawn with the 12 px menu font and cut with `..`
+when it still does not fit.
+
 ## Saves, player name and compatibility
 
 Whiteout writes saves as `Saves/SaveN.csave` with a `SaveN.png` thumbnail.
@@ -417,6 +471,7 @@ rmvx . --sweep-frames N     frames each swept page may run (default 120)
 rmvx . --dump FILE          write maps, events, pages and commands as JSON
 rmvx . --translation-json FILE
                             list all game text in order and write/update a translation JSON
+rmvx . --no-translation    ignore [Whiteout] Language and use the source text
 rmvx . --trace-json FILE    write a stable JSON-lines trace
 rmvx . --save-dir DIR       use DIR for Saves/ (default: Saves/ next to data)
 rmvx . --convert-saves      convert SaveN.rvdata files to .csave and exit
@@ -454,7 +509,13 @@ that already holds translations: the old rows and their translations stay in
 order, strings that are no longer in the game are kept and marked
 `"obsolete": true`, and new strings from a game update are appended at the
 end and shown with `[new ...]`. The console list marks them the same way. A
-file that is not valid JSON is reported and left unchanged.
+file that is not valid JSON is reported and left unchanged. Missing output
+folders are created, UTF-8 BOM files are accepted, and the generator ignores
+the `Game.ini` language option. Whiteout loads the same JSON format at run
+time when `Game.ini` selects a language; see [Translations](#translations)
+for the option and wrapping rules. `--no-translation` disables the language
+option for a trace run; the golden tests pass it, and `--sweep` always
+behaves as if it were set.
 
 See [MAPS.md](MAPS.md) for all map numbers with their Chinese names and
 English translations, and [CUTSCENES.md](CUTSCENES.md) for the list of story
@@ -543,7 +604,11 @@ corruption recovery, backups and atomic file writes, audio channel state
 (empty-name BGS stop, fades, ME pause, same-track BGM/BGS continue and format
 2 cleanup), the translation JSON generator, bad asset and data handling,
 then recorder/replay parsing and replay verification, bug report contents and
-Transfer Player timing, then player dash speed and the map dash flag. When
+Transfer Player timing, then map and event index checks, choice cancel, the
+runtime translation loader (`Game.ini` language lookup, missing, broken and
+UTF-8 BOM files, message wrapping and page scrolling, untranslated lines
+left unchanged, wrapped Show Text followed by Input Number, choice labels)
+and player dash speed and the map dash flag. When
 SDL2 is available it also checks the controller mapping through SDL's virtual
 joystick, the Steam virtual gamepad hint, the first-run window size and mode
 rule, and the renderer's combined fade brightness and save-shadow halo. It
@@ -594,6 +659,8 @@ src/asset/png_write.* PNG writer for screenshots
 src/render/render.*   tilemap, sprites, windowskin, text (SDL2 renderer)
 src/rpg/rpg.*         game database and file loading
 src/game/game.*       map runtime, events, interpreter
+src/game/message_text.* message text wrapping for long translated lines
+src/game/translation.* translation JSON reader and runtime translation table
 src/platform/         SDL2 window, input, audio, crash log, fixed-step clock,
                       game folder search
 src/app/client.cpp    windowed client (build/changed)

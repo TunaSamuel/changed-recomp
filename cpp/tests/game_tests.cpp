@@ -3,8 +3,10 @@
 // `make test` or `./build/game_tests tests/fixture`.
 #include <cstdint>
 #include <filesystem>
+#include <fstream>
 #include <iostream>
 #include <memory>
+#include <random>
 #include <string>
 #include <utility>
 #include <vector>
@@ -433,6 +435,289 @@ void testChoiceCancel(const std::string &fixture) {
     if (g_failures == before) std::cout << "ok   choice cancel\n";
 }
 
+fs::path makeTempDir() {
+    std::error_code ec;
+    fs::path base = fs::temp_directory_path(ec);
+    if (base.empty()) base = ".";
+    std::random_device random;
+    for (int attempt = 0; attempt < 100; ++attempt) {
+        fs::path dir = base / ("whiteout-game-tests-" + std::to_string(random()) + "-" +
+                               std::to_string(attempt));
+        if (fs::create_directories(dir, ec) && !ec) return dir;
+    }
+    return fs::path();
+}
+
+bool writeTextFile(const fs::path &path, const std::string &text) {
+    std::ofstream out(path, std::ios::binary | std::ios::trunc);
+    out << text;
+    return out.good();
+}
+
+void testTranslation(const std::string &fixture) {
+    int before = g_failures;
+    fs::path tmp = makeTempDir();
+    check(!tmp.empty(), "translation: create temporary folder");
+    if (tmp.empty()) return;
+    std::error_code ec;
+    const fs::path gameRoot = tmp / "game";
+    const fs::path dataDir = gameRoot / "Data";
+    const fs::path translations = gameRoot / "Translations";
+    const fs::path settingsDir = tmp / "settings";
+    fs::create_directories(dataDir, ec);
+    fs::create_directories(translations, ec);
+    fs::create_directories(settingsDir, ec);
+
+    // File lookup for the Game.ini language option.
+    check(writeTextFile(translations / "german.json", "{}"),
+          "translation: write lookup file");
+    check(game::translationDisabled("") && game::translationDisabled("off") &&
+              game::translationDisabled("NONE") && game::translationDisabled("Original") &&
+              !game::translationDisabled("german"),
+          "translation: off, none, original and empty disable translation");
+    check(game::findTranslationFile("german", dataDir.string(), settingsDir.string()) ==
+              (translations / "german.json").string(),
+          "translation: language name finds Translations/NAME.json next to Data");
+    check(game::findTranslationFile("Translations/german.json", dataDir.string(), "") ==
+              (translations / "german.json").string(),
+          "translation: relative path resolves from the game folder");
+    check(game::findTranslationFile((translations / "german.json").string(), "", "") ==
+              (translations / "german.json").string(),
+          "translation: absolute path is used as it is");
+    check(writeTextFile(settingsDir / "french.json", "{}"),
+          "translation: write settings-folder file");
+    check(game::findTranslationFile("french", dataDir.string(), settingsDir.string()) ==
+              (settingsDir / "french.json").string(),
+          "translation: language file can sit next to game_settings.ini");
+    check(game::findTranslationFile("missing", dataDir.string(), settingsDir.string()).empty(),
+          "translation: unknown language finds no file");
+    check(game::findTranslationFile("off", dataDir.string(), settingsDir.string()).empty(),
+          "translation: off language finds no file");
+
+    const std::string longLine =
+        "This is a long translated line that must wrap inside the message window because it "
+        "is much wider than the text area of the box.";
+    const std::string longPage(300, 'a');
+    const fs::path jsonPath = translations / "german.json";
+    std::string json = "{\n  \"format\": 1,\n  \"game\": \"Synthetic Smoke Fixture\",\n  \"strings\": [\n";
+    json += "    {\"source\":\"New Game\",\"translation\":\"Neues Spiel\"},\n";
+    json += "    {\"source\":\"Continue\",\"translation\":\"Weiter\"},\n";
+    json += "    {\"source\":\"Quit\",\"translation\":\"\"},\n";
+    json += "    {\"source\":\"Quit\",\"translation\":\"Beenden\"},\n";
+    json += "    {\"source\":\"You chose yes.\",\"translation\":\"" + longLine + "\"},\n";
+    json += "    {\"source\":\"Yes\",\"translation\":\"Ja\"},\n";
+    json += "    {\"source\":\"No\",\"translation\":\"Nein\"},\n";
+    json += "    {\"source\":\"    Centred line\",\"translation\":\"Centred line\"},\n";
+    json += "    {\"source\":\"Two lines\",\"translation\":\"First\\nSecond\"},\n";
+    json += "    {\"source\":\"Long page\",\"translation\":\"" + longPage + "\"},\n";
+    json += "    {\"source\":\"Old line\",\"translation\":\"Alt\",\"obsolete\":true},\n";
+    json += "    {\"source\":\"Empty line\",\"translation\":\"\"}\n  ]\n}\n";
+    check(writeTextFile(jsonPath, json), "translation: write translation JSON");
+
+    const fs::path iniPath = settingsDir / "game_settings.ini";
+    check(writeTextFile(iniPath, "[Whiteout]\nLanguage=" + jsonPath.string() + "\n"),
+          "translation: write Game.ini language option");
+
+    game::Game g;
+    g.iniStorePath = iniPath.string();
+    g.saveDir = (tmp / "Saves").string();
+    std::string error;
+    check(g.load(fixture, error), "translation: load fixture with Game.ini language: " + error);
+    check(g.language == jsonPath.string(), "translation: language value is kept");
+    check(g.translationError.empty(), "translation: no load error: " + g.translationError);
+    check(g.translation.path == jsonPath.string(), "translation: JSON file path is loaded");
+    check(g.translation.strings == 9,
+          "translation: usable translated string count: " + std::to_string(g.translation.strings));
+    check(g.translation.active(), "translation: table is active");
+    check(g.localizeText("New Game") == "Neues Spiel" &&
+              g.localizeText("You chose yes.") == longLine && g.localizeText("Quit") == "Beenden",
+          "translation: source strings resolve to their translations");
+    check(g.localizeText("Old line") == "Old line" &&
+              g.localizeText("Empty line") == "Empty line" &&
+              g.localizeText("Not in file") == "Not in file",
+          "translation: obsolete, empty and unknown rows keep the source text");
+
+    // Dialogue wrapping and paging: the window text area is 512 px wide, or
+    // 400 px with a face. The default Unifont width is 8 px for Latin text.
+    g.quiet = true;
+    g.interactive = true;
+    check(g.showMessage({"You chose yes."}), "translation: show translated message");
+    check(g.messageBox.active && g.messageBox.lines.size() >= 2,
+          "translation: long translated line wraps to several lines");
+    bool fits = true, clean = true;
+    for (const std::string &line : g.messageBox.lines) {
+        if (line.size() > 64) fits = false;
+        if (!line.empty() && (line.front() == ' ' || line.back() == ' ')) clean = false;
+    }
+    check(fits && clean, "translation: wrapped lines fit the window and have no edge spaces");
+    std::string joined;
+    for (const std::string &line : g.messageBox.lines) joined += line;
+    check(joined.find("long translated line") != std::string::npos &&
+              joined.find("because it is much wider") != std::string::npos,
+          "translation: wrapped lines keep the full text");
+
+    g.showMessage({"You chose yes."}, "pics", 0);
+    bool faceFits = true;
+    for (const std::string &line : g.messageBox.lines)
+        if (line.size() > 50) faceFits = false;
+    check(g.messageBox.faceName == "pics" && g.messageBox.lines.size() >= 2 && faceFits,
+          "translation: a face narrows the wrap width to 400 px");
+
+    g.showMessage({"    Centred line"});
+    check(g.messageBox.lines.size() == 1 && g.messageBox.lines[0] == "Centred line" &&
+              g.messageBox.centerLine[0] == 1,
+          "translation: a translated centred line stays centred");
+
+    g.showMessage({"Two lines"});
+    check(g.messageBox.lines.size() == 2 && g.messageBox.lines[0] == "First" &&
+              g.messageBox.lines[1] == "Second" && g.messageBox.centerLine[1] == 0,
+          "translation: an explicit newline in a translation starts a new line");
+
+    // A line that no translation replaced keeps the original one-line layout.
+    const std::string originalLong(300, 'b');
+    g.showMessage({originalLong});
+    check(g.messageBox.lines.size() == 1 && g.messageBox.lines[0] == originalLong,
+          "translation: untranslated lines are not wrapped");
+
+    // Five wrapped lines scroll to a second page (four lines per page).
+    g.showMessage({"Long page"});
+    check(g.messageBox.lines.size() == 5 && g.messageBox.page == 0,
+          "translation: long text wraps to five lines on the first page");
+    g.acceptMessage();   // finish typing the first page
+    check(g.messageBox.done && g.messageBox.page == 0,
+          "translation: first accept finishes typing the page");
+    g.acceptMessage();   // go to the next page
+    check(g.messageBox.active && g.messageBox.page == 4 && !g.messageBox.done,
+          "translation: next accept scrolls to the remaining line");
+    g.acceptMessage();   // finish typing the remaining line
+    g.acceptMessage();   // close the window
+    check(!g.messageBox.active, "translation: a page after the last wrapped line closes the message");
+
+    // Show Text followed by Input Number: a long translation that wraps past
+    // four lines must show its later pages before the number window opens.
+    g.messageBox = {};
+    g.numberInput = {};
+    {
+        std::vector<rpg::EventCommand> cmds;
+        auto add = [&](int code, std::vector<VPtr> params) {
+            rpg::EventCommand c;
+            c.code = code;
+            c.parameters = std::move(params);
+            cmds.push_back(std::move(c));
+        };
+        add(101, {strParam(""), intParam(0), intParam(0), intParam(2)});
+        add(401, {strParam("Long page")});
+        add(103, {intParam(5), intParam(2)});
+        add(0, {});
+        game::Interpreter interp;
+        interp.g = &g;
+        interp.setup(std::move(cmds), 0, 0);
+        interp.update();
+        check(g.messageBox.active && g.messageBox.numberPending &&
+                  g.messageBox.lines.size() == 5,
+              "translation: Show Text + Input Number waits on wrapped pages");
+        for (int i = 0; i < 400 && !g.messageBox.done; ++i) g.updateMessage();
+        g.updateMessage();
+        check(g.messageBox.done && g.messageBox.page == 0 && !g.numberInput.active,
+              "translation: wrapped Show Text does not open Input Number on page 1");
+        g.acceptMessage();
+        check(g.messageBox.page == 4 && !g.numberInput.active,
+              "translation: Show Text + Input Number scrolls to the next page");
+        for (int i = 0; i < 400 && !g.messageBox.done; ++i) g.updateMessage();
+        g.updateMessage();
+        check(g.numberInput.active && g.numberInput.variableId == 5 &&
+                  g.numberInput.digits == 2 && !g.messageBox.numberPending,
+              "translation: Input Number opens after the last wrapped page");
+        g.numberInput.number = 42;
+        g.acceptNumberInput();
+        check(!g.numberInput.active && !g.messageBox.active,
+              "translation: confirming the number closes the message");
+        check(g.variables[5] == 42, "translation: Input Number writes its variable");
+        interp.update();
+        check(!interp.running, "translation: the event finishes after the number input");
+    }
+
+    // The client sets measureText to the renderer's real font width.
+    g.measureText = [](const std::string &text) { return static_cast<int>(text.size()) * 40; };
+    g.showMessage({"You chose yes."});
+    check(g.messageBox.lines.size() >= 2 && g.messageBox.lines[0].size() <= 12,
+          "translation: measureText controls the wrap width");
+    g.measureText = nullptr;
+
+    int answer = -1;
+    check(!g.choose({"Yes", "No"}, answer, 0), "translation: choice opens");
+    check(g.choiceBox.options.size() == 2 && g.choiceBox.options[0] == "Ja" &&
+              g.choiceBox.options[1] == "Nein",
+          "translation: choice labels are translated");
+    g.acceptChoice();
+    check(g.choose({"Yes", "No"}, answer, 0) && answer == 0,
+          "translation: choice answer still uses the list index");
+
+    // [Game] Language works as a fallback, and off turns translation off.
+    check(writeTextFile(iniPath, "[Game]\nLanguage=" + jsonPath.string() + "\n"),
+          "translation: write [Game] language option");
+    game::Game fallback;
+    fallback.iniStorePath = iniPath.string();
+    fallback.saveDir = (tmp / "Saves").string();
+    error.clear();
+    check(fallback.load(fixture, error) && fallback.translation.active() &&
+              fallback.localizeText("Continue") == "Weiter",
+          "translation: [Game] Language also selects a translation");
+
+    check(writeTextFile(iniPath, "[Whiteout]\nLanguage=off\n"),
+          "translation: write off language option");
+    game::Game off;
+    off.iniStorePath = iniPath.string();
+    off.saveDir = (tmp / "Saves").string();
+    error.clear();
+    check(off.load(fixture, error) && off.language.empty() && off.translation.path.empty() &&
+              off.translationError.empty() && off.localizeText("Continue") == "Continue",
+          "translation: Language=off keeps the original text");
+
+    // A missing or malformed file never stops the game.
+    check(writeTextFile(iniPath, "[Whiteout]\nLanguage=missing-language\n"),
+          "translation: write missing language option");
+    game::Game missing;
+    missing.iniStorePath = iniPath.string();
+    missing.saveDir = (tmp / "Saves").string();
+    error.clear();
+    check(missing.load(fixture, error) && !missing.translationError.empty() &&
+              missing.translation.path.empty() && !missing.translation.active() &&
+              missing.localizeText("Continue") == "Continue",
+          "translation: a missing file warns and keeps the original text");
+
+    const fs::path brokenPath = translations / "broken.json";
+    check(writeTextFile(brokenPath, "{not json"), "translation: write broken JSON");
+    check(writeTextFile(iniPath, "[Whiteout]\nLanguage=" + brokenPath.string() + "\n"),
+          "translation: write broken language option");
+    game::Game broken;
+    broken.iniStorePath = iniPath.string();
+    broken.saveDir = (tmp / "Saves").string();
+    error.clear();
+    check(broken.load(fixture, error) && !broken.translationError.empty() &&
+              !broken.translation.active() && broken.localizeText("Continue") == "Continue",
+          "translation: malformed JSON warns and keeps the original text");
+
+    // UTF-8 byte order mark files (Notepad "UTF-8 with BOM") load too.
+    const fs::path bomPath = translations / "bom.json";
+    check(writeTextFile(bomPath, std::string("\xEF\xBB\xBF") +
+                                     "{\"format\":1,\"strings\":[{\"source\":\"Continue\","
+                                     "\"translation\":\"Weiter\"}]}"),
+          "translation: write BOM JSON");
+    check(writeTextFile(iniPath, "[Whiteout]\nLanguage=" + bomPath.string() + "\n"),
+          "translation: write BOM language option");
+    game::Game bom;
+    bom.iniStorePath = iniPath.string();
+    bom.saveDir = (tmp / "Saves").string();
+    error.clear();
+    check(bom.load(fixture, error) && bom.translationError.empty() &&
+              bom.localizeText("Continue") == "Weiter",
+          "translation: UTF-8 BOM JSON loads");
+
+    fs::remove_all(tmp, ec);
+    if (g_failures == before) std::cout << "ok   translation runtime\n";
+}
+
 void testDebugWarpGraphic(const std::string &fixture) {
     int before = g_failures;
     std::string error;
@@ -492,6 +777,7 @@ int main(int argc, char **argv) {
     testEventIndex(fixture);
     testListSharing(fixture);
     testChoiceCancel(fixture);
+    testTranslation(fixture);
     testDebugWarpGraphic(fixture);
     if (g_failures != 0) {
         std::cerr << "game tests: " << g_failures << " failed\n";

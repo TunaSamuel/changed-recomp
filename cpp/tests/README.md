@@ -14,7 +14,13 @@
   cleanup), the translation JSON generator, atomic writes for screenshots,
   achievements and settings, and bad asset and data handling (truncated
   PNG/OGG, huge PNG dimensions, NaN float audio and a broken data file).
-  These tests need no game data.
+  These tests need no game data. `game_tests` covers the runtime translation
+  loader: the `Game.ini` `Language` option and file lookup, obsolete and
+  empty rows, malformed, missing and UTF-8 BOM files, translated
+  title/choice/message text, long-line wrapping with and without a face,
+  explicit newlines, centred lines, custom font width, untranslated lines
+  kept on one row, paging after four wrapped lines and wrapped Show Text
+  followed by Input Number (103).
 - `build/playtest_tests` uses `fixture/` to test the playtest recorder and
   replay parser (JSON escaping, trace and scene lines kept for `--verify`,
   malformed inputs, unsupported versions and missing headers), replay
@@ -122,4 +128,8 @@ maps, events, pages, commands, tiles, music and parallax settings.
 `rmvx <game> --translation-json FILE` lists all event and title text in the
 game data, in game order, and writes or updates a translation JSON. Existing
 translations are kept, new text is marked `[new ...]` and appended, and text
-no longer in the game is kept with `"obsolete": true`.
+no longer in the game is kept with `"obsolete": true`. Missing output folders
+are created, UTF-8 BOM files are accepted, and the generator ignores the
+`Game.ini` language option. The same JSON file is loaded at run time when
+`Game.ini` sets `[Whiteout] Language` (see
+[ENHANCEMENTS.md](../ENHANCEMENTS.md#translations) for the short tutorial).

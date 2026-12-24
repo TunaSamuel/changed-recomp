@@ -28,6 +28,15 @@
 
 namespace {
 
+// Whiteout's Game.ini override file (IniUtil.write and [Whiteout] Language)
+// goes next to config.ini, never into the player's game copy.
+std::string gameSettingsPath(const std::string &configPath) {
+    std::filesystem::path dir =
+        std::filesystem::path(platform::absolutePath(configPath)).parent_path();
+    if (dir.empty()) dir = ".";
+    return (dir / "game_settings.ini").string();
+}
+
 void usage(const char *prog) {
     std::printf(
         "usage: %s [options]\n"
@@ -190,9 +199,11 @@ int runDiagnose(const std::string &dataArg, const std::string &assetsArg,
         game::Game g;
         g.assetDir = assetRoot;
         if (!saveDirArg.empty()) g.saveDir = platform::absolutePath(saveDirArg);
+        g.iniStorePath = gameSettingsPath(configPath);
         std::string loadError;
         if (g.load(gameDir, loadError)) {
             std::printf("game: loaded (version %d)\n", g.db.system.versionId);
+            std::printf("translation: %s\n", g.translationStatus().c_str());
             const int saves = g.countSaves();
             std::printf("saves: %s (%d save%s", g.saveDir.c_str(), saves, saves == 1 ? "" : "s");
             if (saves > 0) {
@@ -473,6 +484,8 @@ int main(int argc, char **argv) {
     g.assetDir = assetRoot;
     g.randomSeed = seed;
     std::string error;
+    // Set before load so [Whiteout] Language is read at startup.
+    g.iniStorePath = gameSettingsPath(configPath);
     if (!g.load(gameDir, error)) {
         std::fprintf(stderr, "changed: cannot load game: %s\n", error.c_str());
         return 1;
@@ -484,13 +497,10 @@ int main(int argc, char **argv) {
     if (config.count("player_name")) g.setPlayerName(config["player_name"]);
     if (replayActive && !replay.header.playerName.empty())
         g.setPlayerName(replay.header.playerName);
-    {
-        // Game.ini overrides written by IniUtil.write go next to config.ini,
-        // never into the player's game copy.
-        std::filesystem::path configDirPath = std::filesystem::path(platform::absolutePath(configPath)).parent_path();
-        if (configDirPath.empty()) configDirPath = ".";
-        g.iniStorePath = (configDirPath / "game_settings.ini").string();
-    }
+    if (!g.translationError.empty())
+        std::fprintf(stderr, "changed: translation: %s\n", g.translationError.c_str());
+    else if (!g.translation.path.empty())
+        std::printf("translation: %s\n", g.translationStatus().c_str());
     platform::Audio audio;
     bool audioOpen = audio.init(error);
     if (!audioOpen) std::fprintf(stderr, "changed: no sound: %s\n", error.c_str());
@@ -600,6 +610,7 @@ int main(int argc, char **argv) {
 
     render::Renderer scene;
     scene.init(window.renderer(), &g.assets, assetsShown);
+    g.measureText = [&scene](const std::string &text) { return scene.textWidth(text); };
 
     platform::Input input;
     if (!input.init(error)) std::fprintf(stderr, "changed: keyboard only: %s\n", error.c_str());
