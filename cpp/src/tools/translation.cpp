@@ -170,9 +170,22 @@ bool writeTranslationJson(rpg::Database &db, const std::string &path,
     std::vector<Entry> oldEntries;
     if (!readExisting(path, oldEntries, error)) return false;
 
+    // Rows written with the visible text (no message codes or centring
+    // spaces) still belong to their game string, so a merge keeps their
+    // translation and moves them to the exact source the game uses.
+    std::unordered_map<std::string, std::string> currentVisible;
+    for (const Entry &e : current.entries) {
+        std::string key = game::translationVisibleKey(e.source);
+        if (!key.empty() && !currentVisible.count(key)) currentVisible[key] = e.source;
+    }
+
     std::vector<Entry> out;
     std::unordered_map<std::string, size_t> oldRow;
     for (Entry &e : oldEntries) {
+        if (!current.index.count(e.source)) {
+            auto visible = currentVisible.find(game::translationVisibleKey(e.source));
+            if (visible != currentVisible.end()) e.source = visible->second;
+        }
         auto found = oldRow.find(e.source);
         if (found != oldRow.end()) {
             // Duplicate rows in an edited file: keep the first row and take

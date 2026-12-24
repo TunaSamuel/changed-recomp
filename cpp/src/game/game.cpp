@@ -4612,6 +4612,13 @@ bool Game::loadRvdataSave(int slot, bool apply, SaveSlotInfo *info, std::string 
     return true;
 }
 
+// Text lines on the page that starts at `page`: four fit in the message
+// window; a page past the last line has none (the number-input page).
+static int messageLinesOnPage(int lineCount, int page) {
+    if (page < 0 || page >= lineCount) return 0;
+    return std::min(4, lineCount - page);
+}
+
 bool Game::showMessage(const std::vector<std::string> &lines, const std::string &face,
                        int faceIndex, int background, int position) {
     if (!interactive) return false;
@@ -4619,13 +4626,16 @@ bool Game::showMessage(const std::vector<std::string> &lines, const std::string 
     // Window_Message: 544 px window with 16 px padding; a face uses 96 px plus
     // 16 px gap, so the text area is 512 px or 400 px wide.
     const int wrapWidth = face.empty() ? kMessageTextWidth : kMessageFaceTextWidth;
+    // A loaded translation turns on the wrapped dialogue layout for the whole
+    // message: every line wraps to the window, including lines without a row
+    // in the translation file. Without a translation the original one-row
+    // layout and centring stay unchanged.
+    const bool wrappedLayout = translation.active();
     for (const std::string &l : lines) {
         std::string translated = localizeText(l);
         std::string text = formatText(translated);
         traceText(text);
-        if (translated == l) {
-            // Untranslated lines keep the original one-line layout and
-            // centring, so a game without a translation is unchanged.
+        if (!wrappedLayout) {
             size_t spaces = text.find_first_not_of(' ');
             if (spaces == std::string::npos) spaces = text.size();
             if (spaces >= 2) {
@@ -4655,7 +4665,7 @@ bool Game::showMessage(const std::vector<std::string> &lines, const std::string 
     messageBox.background = std::max(0, std::min(background, 2));
     messageBox.position = std::max(0, std::min(position, 2));
     messageBox.active = true;
-    int count = std::min<int>(4, static_cast<int>(messageBox.lines.size()));
+    int count = messageLinesOnPage(static_cast<int>(messageBox.lines.size()), 0);
     for (int i = 0; i < count; ++i) messageBox.pageChars += utf8Count(messageBox.lines[i]);
     messageBox.done = messageBox.pageChars == 0;
     return true;
@@ -4674,12 +4684,17 @@ void Game::updateMessage() {
         else return;
     }
     // A Show Text followed by Input Number opens the number window after its
-    // last page. A long translation can add pages, so show them first.
-    if (messageBox.numberPending &&
-        messageBox.page + 4 >= static_cast<int>(messageBox.lines.size())) {
-        messageBox.numberPending = false;
-        startNumberInput(messageBox.numberVarId, messageBox.numberDigits);
-        return;
+    // last page, on the row below the last text line. A long translation can
+    // add pages, so show them first; when the last page is full, the number
+    // window gets its own page after it.
+    if (messageBox.numberPending) {
+        const int total = static_cast<int>(messageBox.lines.size());
+        const int onPage = messageLinesOnPage(total, messageBox.page);
+        if (messageBox.page >= total || (messageBox.page + 4 >= total && onPage < 4)) {
+            messageBox.numberPending = false;
+            startNumberInput(messageBox.numberVarId, messageBox.numberDigits);
+            return;
+        }
     }
     if (numberInput.active) return;   // wait for the player to confirm the number
     ++messageBox.pauseFrames;
@@ -4697,17 +4712,30 @@ void Game::acceptMessage() {
         return;
     }
     // On the last page of a Show Text + Input Number message the text box
-    // stays open; updateMessage opens the number window instead.
-    if (messageBox.numberPending &&
-        messageBox.page + 4 >= static_cast<int>(messageBox.lines.size()))
-        return;
+    // stays open for the number window. A full last page has no free row
+    // below the text, so the message moves to an empty page that holds just
+    // the number row.
+    if (messageBox.numberPending) {
+        const int total = static_cast<int>(messageBox.lines.size());
+        const int onPage = messageLinesOnPage(total, messageBox.page);
+        if (messageBox.page >= total) return;   // the number page is next
+        if (messageBox.page + 4 >= total) {
+            if (onPage < 4) return;             // the number row fits below the text
+            messageBox.page = total;
+            messageBox.charsShown = 0;
+            messageBox.pageChars = 0;
+            messageBox.pauseFrames = 0;
+            messageBox.done = true;
+            return;
+        }
+    }
     int next = messageBox.page + 4;
     if (next < static_cast<int>(messageBox.lines.size())) {
         messageBox.page = next;
         messageBox.charsShown = 0;
         messageBox.pageChars = 0;
         messageBox.pauseFrames = 0;
-        int count = std::min<int>(4, static_cast<int>(messageBox.lines.size()) - next);
+        int count = messageLinesOnPage(static_cast<int>(messageBox.lines.size()), next);
         for (int i = 0; i < count; ++i) messageBox.pageChars += utf8Count(messageBox.lines[next + i]);
         messageBox.done = messageBox.pageChars == 0;
     } else {

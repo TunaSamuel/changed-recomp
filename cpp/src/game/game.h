@@ -461,13 +461,15 @@ struct Game {
     std::function<int(const std::string &)> measureText;
     struct MessageState {
         bool active = false;
-        // Wrapped visual lines of the current Show Text command. Four lines
+        // Visual lines of the current Show Text command. When a translation
+        // JSON is active, every line wraps to the window width and four lines
         // fit on one page; further lines are shown on the next page, as in VX
-        // Window_Message (MAX_LINE = 4). Long translated lines wrap here.
+        // Window_Message (MAX_LINE = 4). Without a translation each Show Text
+        // line stays one row in the original layout.
         std::vector<std::string> lines;
         std::string faceName;
         int faceIndex = 0;
-        int page = 0;          // first line shown (4 lines per page)
+        int page = 0;          // first line shown; lines.size() = number page
         int charsShown = 0;    // typewriter position on this page
         int pageChars = 0;
         bool done = false;

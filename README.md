@@ -128,10 +128,17 @@ Language=german
 
 `german` finds `Translations/german.json` in your game folder. `Language=off`
 keeps the original text. A missing or broken file prints a warning and the
-game shows the original text. Long translated lines wrap inside the message
-window and continue on the next page after four lines. Title and choice
-labels stay on one row and shrink or get `..` if they are too long. The short
-tutorial is in
+game shows the original text. Rows from the generator use the game's raw
+text. A row you write by hand can use the visible text without message codes
+or centring spaces: if no exact row matches, Whiteout ignores message codes
+and extra spaces. Keep codes such as `\V[5]` and `\N[1]` in rows that use
+them, because they show values. When a translation JSON is active (at least
+one row has a translation), message lines wrap inside the window and
+continue on the next page after four lines; the down arrow shows the page
+has finished and the action button scrolls to more text. Without a
+translation the original dialogue layout stays. Title and choice labels stay
+on one row and shrink or get `..` if they are too long. The short tutorial
+is in
 [the enhancements guide](cpp/ENHANCEMENTS.md#short-tutorial-make-a-translation-json).
 
 ## Known differences from the original

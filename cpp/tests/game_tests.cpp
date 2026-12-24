@@ -498,6 +498,7 @@ void testTranslation(const std::string &fixture) {
         "This is a long translated line that must wrap inside the message window because it "
         "is much wider than the text area of the box.";
     const std::string longPage(300, 'a');
+    const std::string fullPage(256, 'a');
     const fs::path jsonPath = translations / "german.json";
     std::string json = "{\n  \"format\": 1,\n  \"game\": \"Synthetic Smoke Fixture\",\n  \"strings\": [\n";
     json += "    {\"source\":\"New Game\",\"translation\":\"Neues Spiel\"},\n";
@@ -510,8 +511,13 @@ void testTranslation(const std::string &fixture) {
     json += "    {\"source\":\"    Centred line\",\"translation\":\"Centred line\"},\n";
     json += "    {\"source\":\"Two lines\",\"translation\":\"First\\nSecond\"},\n";
     json += "    {\"source\":\"Long page\",\"translation\":\"" + longPage + "\"},\n";
+    json += "    {\"source\":\"Full page\",\"translation\":\"" + fullPage + "\"},\n";
     json += "    {\"source\":\"Old line\",\"translation\":\"Alt\",\"obsolete\":true},\n";
-    json += "    {\"source\":\"Empty line\",\"translation\":\"\"}\n  ]\n}\n";
+    json += "    {\"source\":\"Empty line\",\"translation\":\"\"},\n";
+    json += "    {\"source\":\"Padded line\",\"translation\":\"Mit Rand\"},\n";
+    json += "    {\"source\":\"Press OK to go on.\",\"translation\":\"Weiter mit OK.\"},\n";
+    json += "    {\"source\":\"  Exact wins\",\"translation\":\"Genau\"},\n";
+    json += "    {\"source\":\"Exact wins\",\"translation\":\"Falsch\"}\n  ]\n}\n";
     check(writeTextFile(jsonPath, json), "translation: write translation JSON");
 
     const fs::path iniPath = settingsDir / "game_settings.ini";
@@ -526,7 +532,7 @@ void testTranslation(const std::string &fixture) {
     check(g.language == jsonPath.string(), "translation: language value is kept");
     check(g.translationError.empty(), "translation: no load error: " + g.translationError);
     check(g.translation.path == jsonPath.string(), "translation: JSON file path is loaded");
-    check(g.translation.strings == 9,
+    check(g.translation.strings == 14,
           "translation: usable translated string count: " + std::to_string(g.translation.strings));
     check(g.translation.active(), "translation: table is active");
     check(g.localizeText("New Game") == "Neues Spiel" &&
@@ -536,6 +542,16 @@ void testTranslation(const std::string &fixture) {
               g.localizeText("Empty line") == "Empty line" &&
               g.localizeText("Not in file") == "Not in file",
           "translation: obsolete, empty and unknown rows keep the source text");
+    check(game::translationVisibleKey("  \\|\\>\\C[7]    Two   spaces ") == "Two spaces" &&
+              game::translationVisibleKey("\\V[5] gold") == "gold" &&
+              game::translationVisibleKey("First\\nSecond") == "First Second" &&
+              game::translationVisibleKey("   ") == "",
+          "translation: visible key drops message codes and extra spaces");
+    check(g.localizeText("    Padded line") == "Mit Rand" &&
+              g.localizeText("\\|\\>\\C[7]         Press OK to go on.") == "Weiter mit OK.",
+          "translation: a row written with the visible text matches coded lines");
+    check(g.localizeText("  Exact wins") == "Genau" && g.localizeText("Exact wins") == "Falsch",
+          "translation: an exact row wins over a visible-text row");
 
     // Dialogue wrapping and paging: the window text area is 512 px wide, or
     // 400 px with a face. The default Unifont width is 8 px for Latin text.
@@ -573,11 +589,26 @@ void testTranslation(const std::string &fixture) {
               g.messageBox.lines[1] == "Second" && g.messageBox.centerLine[1] == 0,
           "translation: an explicit newline in a translation starts a new line");
 
-    // A line that no translation replaced keeps the original one-line layout.
+    g.showMessage({"    Padded line"});
+    check(g.messageBox.lines.size() == 1 && g.messageBox.lines[0] == "Mit Rand" &&
+              g.messageBox.centerLine[0] == 1,
+          "translation: a visible-text match keeps a padded line centred");
+
+    g.showMessage({"\\|\\>\\C[7]         Press OK to go on."});
+    check(g.messageBox.lines.size() == 1 && g.messageBox.lines[0] == "Weiter mit OK." &&
+              g.messageBox.centerLine[0] == 1,
+          "translation: a visible-text match works for a coded centred line");
+
+    // With a translation JSON active, the whole message uses the wrapped
+    // layout, also for lines that have no row in the file.
     const std::string originalLong(300, 'b');
     g.showMessage({originalLong});
-    check(g.messageBox.lines.size() == 1 && g.messageBox.lines[0] == originalLong,
-          "translation: untranslated lines are not wrapped");
+    check(g.messageBox.lines.size() == 5,
+          "translation: untranslated lines wrap while a translation is active");
+    std::string originalJoined;
+    for (const std::string &line : g.messageBox.lines) originalJoined += line;
+    check(originalJoined == originalLong,
+          "translation: wrapping an untranslated line keeps its full text");
 
     // Five wrapped lines scroll to a second page (four lines per page).
     g.showMessage({"Long page"});
@@ -637,6 +668,101 @@ void testTranslation(const std::string &fixture) {
         check(!interp.running, "translation: the event finishes after the number input");
     }
 
+    // A translation that fills the last page with four lines leaves no row
+    // for Input Number; the number window gets its own page instead.
+    g.messageBox = {};
+    g.numberInput = {};
+    {
+        std::vector<rpg::EventCommand> cmds;
+        auto add = [&](int code, std::vector<VPtr> params) {
+            rpg::EventCommand c;
+            c.code = code;
+            c.parameters = std::move(params);
+            cmds.push_back(std::move(c));
+        };
+        add(101, {strParam(""), intParam(0), intParam(0), intParam(2)});
+        add(401, {strParam("Full page")});
+        add(103, {intParam(5), intParam(2)});
+        add(0, {});
+        game::Interpreter interp;
+        interp.g = &g;
+        interp.setup(std::move(cmds), 0, 0);
+        interp.update();
+        check(g.messageBox.active && g.messageBox.numberPending &&
+                  g.messageBox.lines.size() == 4,
+              "translation: full-page Show Text + Input Number has four wrapped lines");
+        for (int i = 0; i < 400 && !g.messageBox.done; ++i) g.updateMessage();
+        g.updateMessage();
+        check(g.messageBox.done && g.messageBox.page == 0 && !g.numberInput.active,
+              "translation: a full last page waits for input before the number window");
+        g.acceptMessage();
+        check(g.messageBox.active && g.messageBox.page == 4 &&
+                  g.messageBox.lines.size() == 4 && !g.numberInput.active,
+              "translation: Input Number gets its own page after a full last page");
+        g.updateMessage();
+        check(g.numberInput.active && g.numberInput.variableId == 5 &&
+                  g.numberInput.digits == 2 &&
+                  g.messageBox.page == static_cast<int>(g.messageBox.lines.size()),
+              "translation: the number row opens on the empty page");
+        g.numberInput.number = 7;
+        g.acceptNumberInput();
+        check(!g.numberInput.active && !g.messageBox.active,
+              "translation: confirming the number closes the full-page message");
+        check(g.variables[5] == 7, "translation: full-page Input Number writes its variable");
+        interp.update();
+        check(!interp.running, "translation: the event finishes after the full-page number input");
+    }
+
+    // Show Text followed by Show Choices: a long translation shows all its
+    // wrapped pages before the choice window opens.
+    g.messageBox = {};
+    g.choiceBox = {};
+    g.numberInput = {};
+    {
+        std::vector<rpg::EventCommand> cmds;
+        auto add = [&](int code, std::vector<VPtr> params) {
+            rpg::EventCommand c;
+            c.code = code;
+            c.parameters = std::move(params);
+            cmds.push_back(std::move(c));
+        };
+        add(101, {strParam(""), intParam(0), intParam(0), intParam(2)});
+        add(401, {strParam("Long page")});
+        add(102, {arrayParam({strParam("Yes"), strParam("No")}), intParam(0)});
+        add(402, {intParam(0), strParam("Yes")});
+        add(0, {});
+        add(402, {intParam(1), strParam("No")});
+        add(0, {});
+        add(404, {});
+        add(0, {});
+        game::Interpreter interp;
+        interp.g = &g;
+        interp.setup(std::move(cmds), 0, 0);
+        interp.update();
+        check(g.messageBox.active && !g.choiceBox.active &&
+                  g.messageBox.lines.size() == 5,
+              "translation: Show Text + Show Choices opens the pages first");
+        interp.update();
+        check(!g.choiceBox.active, "translation: choices wait while the message is open");
+        g.acceptMessage();   // finish typing the first page
+        g.acceptMessage();   // scroll to the second page
+        check(g.messageBox.active && g.messageBox.page == 4 && !g.choiceBox.active,
+              "translation: choices wait for the second wrapped page");
+        interp.update();
+        check(!g.choiceBox.active, "translation: choices stay closed during page 2");
+        g.acceptMessage();   // finish typing the remaining line
+        g.acceptMessage();   // close the message
+        check(!g.messageBox.active, "translation: the last wrapped page closes the message");
+        interp.update();
+        check(g.choiceBox.active && g.choiceBox.options.size() == 2 &&
+                  g.choiceBox.options[0] == "Ja" && g.choiceBox.options[1] == "Nein",
+              "translation: choices open after the last wrapped page");
+        g.acceptChoice();
+        interp.update();
+        check(!interp.running && !g.choiceBox.active,
+              "translation: the choice answer ends the event");
+    }
+
     // The client sets measureText to the renderer's real font width.
     g.measureText = [](const std::string &text) { return static_cast<int>(text.size()) * 40; };
     g.showMessage({"You chose yes."});
@@ -652,6 +778,13 @@ void testTranslation(const std::string &fixture) {
     g.acceptChoice();
     check(g.choose({"Yes", "No"}, answer, 0) && answer == 0,
           "translation: choice answer still uses the list index");
+    check(!g.choose({"    Yes", "No"}, answer, 0), "translation: padded choice opens");
+    check(g.choiceBox.options.size() == 2 && g.choiceBox.options[0] == "Ja" &&
+              g.choiceBox.options[1] == "Nein",
+          "translation: choice labels match their visible text too");
+    g.acceptChoice();
+    check(g.choose({"    Yes", "No"}, answer, 0) && answer == 0,
+          "translation: padded choice answer still uses the list index");
 
     // [Game] Language works as a fallback, and off turns translation off.
     check(writeTextFile(iniPath, "[Game]\nLanguage=" + jsonPath.string() + "\n"),
@@ -673,6 +806,18 @@ void testTranslation(const std::string &fixture) {
     check(off.load(fixture, error) && off.language.empty() && off.translation.path.empty() &&
               off.translationError.empty() && off.localizeText("Continue") == "Continue",
           "translation: Language=off keeps the original text");
+    // Without an active translation JSON the original dialogue layout stays:
+    // a long line keeps one row and padded lines keep their centring flag.
+    off.quiet = true;
+    off.interactive = true;
+    const std::string offLong(300, 'd');
+    off.showMessage({offLong});
+    check(off.messageBox.lines.size() == 1 && off.messageBox.lines[0] == offLong,
+          "translation: no translation keeps the original one-row dialogue layout");
+    off.showMessage({"    Centred line"});
+    check(off.messageBox.lines.size() == 1 && off.messageBox.lines[0] == "Centred line" &&
+              off.messageBox.centerLine[0] == 1,
+          "translation: no translation keeps the original centring");
 
     // A missing or malformed file never stops the game.
     check(writeTextFile(iniPath, "[Whiteout]\nLanguage=missing-language\n"),

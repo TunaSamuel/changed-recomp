@@ -25,17 +25,28 @@ struct TranslationEntry {
 bool readTranslationJson(const std::string &path, std::vector<TranslationEntry> &entries,
                          std::string &error);
 
+// Text used to find a translation row when the exact source does not match:
+// message control codes (\C[1], \|, \V[5], ...) are dropped, \n and \r
+// count as a space, runs of spaces count as one space, and the ends are
+// trimmed. So a hand-written row may use the plain line text without codes or
+// centring spaces. Empty when nothing visible is left.
+std::string translationVisibleKey(const std::string &text);
+
 // Display text loaded from one translation JSON file: raw game text -> the
 // text shown to the player. Obsolete rows and empty translations are skipped.
 struct TranslationTable {
     std::map<std::string, std::string> entries;
+    // The same rows keyed by translationVisibleKey(source). Only used when
+    // entries has no row for the exact source text.
+    std::map<std::string, std::string> visibleEntries;
     std::string language;   // value of [Whiteout] Language in Game.ini
     std::string path;       // JSON file that was loaded; empty when off
     int strings = 0;        // usable translated strings
 
     bool active() const { return !entries.empty(); }
     // Returns the translated text for `source`, or `source` itself when the
-    // table has no translation for it.
+    // table has no translation for it. An exact source row wins; otherwise a
+    // row for the same visible text is used.
     std::string translate(const std::string &source) const;
 };
 

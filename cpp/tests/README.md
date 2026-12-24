@@ -19,8 +19,10 @@
   empty rows, malformed, missing and UTF-8 BOM files, translated
   title/choice/message text, long-line wrapping with and without a face,
   explicit newlines, centred lines, custom font width, untranslated lines
-  kept on one row, paging after four wrapped lines and wrapped Show Text
-  followed by Input Number (103).
+  wrapped while a translation is active, the original one-row layout without
+  a translation, paging after four wrapped lines, a number page after a full
+  last page, and wrapped Show Text followed by Input Number (103) or Show
+  Choices (102).
 - `build/playtest_tests` uses `fixture/` to test the playtest recorder and
   replay parser (JSON escaping, trace and scene lines kept for `--verify`,
   malformed inputs, unsupported versions and missing headers), replay

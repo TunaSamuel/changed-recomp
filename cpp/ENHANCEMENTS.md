@@ -115,13 +115,22 @@ appended to the JSON, and text the game no longer uses stays in the file with
    place, the original `source` text and an empty `translation`. Put your
    translated text in `"translation"`. Do not change `"source"` or `"where"`.
    Leave `"translation"` empty to show the original text for that row.
+   Generated rows use the game's raw text, with message codes and centring
+   spaces. A row you add by hand can use the visible text without message
+   codes or centring spaces: if the exact `source` is not in the file,
+   Whiteout ignores message codes and extra spaces. Keep codes such as
+   `\V[5]` and `\N[1]` in `source` when the line shows a value, because the
+   visible text has the value instead.
    Keep message codes such as `\N[1]`, `\V[5]` and `\C[1]` in the translation
    when they appear in `source`. Use `\n` inside the JSON string for an
-   explicit line break. Long translated lines wrap inside the message window
-   and continue on the next page after four lines, so you do not need to add
-   line breaks for width. Title and choice labels stay on one row; a long
-   label uses the smaller menu font and is cut with `..` if it still does not
-   fit, so keep choice labels short.
+   explicit line break. Each row is one line of the message box. Your
+   translation can be longer or shorter than the source text: when a
+   translation JSON is active (at least one row has a translation), every
+   line wraps to the window width and the rest continues on the next page
+   after four lines, so you do not need to add line breaks for width. Title
+   and choice labels stay on one row; a long label uses the smaller menu
+   font and is cut with `..` if it still does not fit, so keep choice
+   labels short.
 
    ```json
    {
@@ -153,21 +162,30 @@ appended to the JSON, and text the game no longer uses stays in the file with
 After a game update, run the same `--translation-json` command on the same
 file. Existing rows and translations stay, new strings show with `[new ...]`
 and are appended at the end, and removed strings get `"obsolete": true`.
+Rows written with the visible text are moved to the game's exact `source`
+text and keep their translation.
 Obsolete rows and empty translations are skipped when the game runs.
 
 ### Dialogue wrapping and paging
 
-Message lines that a translation replaces wrap inside the message window
-instead of running past its edge. Lines the translation leaves unchanged
-keep the original one-row layout. Latin words move to the next line at a
-space when possible, CJK text breaks between characters, and an explicit
-newline in a translation starts a new line. Lines that the game pads with
-leading spaces to centre stay centred after translation. Four wrapped lines
-fit on a page; the rest scroll to the next page when you press the action
-button, as in VX. A long Show Text followed by Input Number shows its later
-pages before the number window opens. Title labels and choice labels stay on
-one row: a long label uses the smaller menu font and is cut with `..` when
-it still does not fit.
+When a translation JSON is active (at least one row has a translation),
+every Show Text line in a message uses the wrapped layout, also a line whose
+text has no translation row. Without a translation JSON the original
+dialogue layout stays unchanged: each Show Text line keeps its one row in
+the message window.
+
+With an active translation, lines wrap inside the message window instead of
+running past its edge. Latin words move to the next line at a space when
+possible, CJK text breaks between characters, and an explicit newline in a
+translation starts a new line. Lines that the game pads with leading spaces
+to centre stay centred after translation. Four lines fit on a page. When the
+page is complete, the small down arrow at the bottom of the window (the VX
+pause sign) appears: press the action button to scroll to the next page while
+more lines remain, or to close the window on the last page. A long Show Text
+followed by Input Number or Show Choices shows its later pages first; a full
+last page gives the number window its own page. Title labels and choice
+labels stay on one row: a long label uses the smaller menu font and is cut
+with `..` when it still does not fit.
 
 ### Keyboard controls
 

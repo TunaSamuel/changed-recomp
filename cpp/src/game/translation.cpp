@@ -277,9 +277,56 @@ bool isRegularFile(const std::string &path) {
 
 } // namespace
 
+std::string translationVisibleKey(const std::string &text) {
+    std::string out;
+    bool pendingSpace = false;
+    for (size_t i = 0; i < text.size();) {
+        unsigned char c = static_cast<unsigned char>(text[i]);
+        if (c == '\\') {
+            if (i + 1 >= text.size()) {
+                ++i;
+                continue;
+            }
+            char code = text[i + 1];
+            i += 2;
+            if (code == 'n' || code == 'r') {   // explicit line break
+                if (!out.empty()) pendingSpace = true;
+                continue;
+            }
+            if (code == 'C' || code == 'I' || code == 'S' || code == 'Z' ||
+                code == 'K' || code == 'V' || code == 'N') {
+                if (i < text.size() && text[i] == '[') {
+                    size_t close = text.find(']', i + 1);
+                    i = close == std::string::npos ? text.size() : close + 1;
+                } else {
+                    while (i < text.size() && text[i] >= '0' && text[i] <= '9') ++i;
+                }
+            }
+            continue;   // \| \> \! \. \G, \\ and other codes are dropped
+        }
+        if (c == ' ' || c == '\t' || c == '\r' || c == '\n') {
+            if (!out.empty()) pendingSpace = true;
+            ++i;
+            continue;
+        }
+        if (pendingSpace) {
+            out += ' ';
+            pendingSpace = false;
+        }
+        out += static_cast<char>(c);
+        ++i;
+    }
+    return out;
+}
+
 std::string TranslationTable::translate(const std::string &source) const {
     auto it = entries.find(source);
     if (it != entries.end() && !it->second.empty()) return it->second;
+    std::string key = translationVisibleKey(source);
+    if (!key.empty()) {
+        auto visible = visibleEntries.find(key);
+        if (visible != visibleEntries.end() && !visible->second.empty()) return visible->second;
+    }
     return source;
 }
 
@@ -401,6 +448,12 @@ bool loadTranslationFile(const std::string &path, const std::string &language,
         auto it = table.entries.find(row.source);
         if (it == table.entries.end() || it->second.empty())
             table.entries[row.source] = row.translation;
+        std::string key = translationVisibleKey(row.source);
+        if (!key.empty()) {
+            auto visible = table.visibleEntries.find(key);
+            if (visible == table.visibleEntries.end() || visible->second.empty())
+                table.visibleEntries[key] = row.translation;
+        }
     }
     table.strings = static_cast<int>(table.entries.size());
     return true;

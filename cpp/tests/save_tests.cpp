@@ -1196,6 +1196,29 @@ void testTranslationJson(const std::string &fixture, const fs::path &tmp) {
               mergedRaw.find("\"obsolete\": true") != std::string::npos,
           "translation: merge keeps translations and marks obsolete rows");
 
+    // A row written with the visible text (no padding or message codes) finds
+    // its game string on a merge, so its translation is kept and moved to the
+    // exact source the game uses.
+    const std::string visible =
+        "{\"format\":1,\"strings\":["
+        "{\"source\":\"  Synthetic sweep text.\",\"translation\":\"Sichtbar\"},"
+        "{\"source\":\"Continue\",\"translation\":\"Weiter\"}]}";
+    check(writeBytes(path, visible), "translation: write visible-text JSON");
+    tools::TranslationReport visibleReport;
+    error.clear();
+    check(tools::writeTranslationJson(db, path, visibleReport, error, false),
+          "translation: merge visible-text JSON: " + error);
+    std::string visibleRaw;
+    check(readBytes(path, visibleRaw), "translation: read visible-text merge");
+    check(visibleRaw.find("\"source\": \"Synthetic sweep text.\"") != std::string::npos &&
+              visibleRaw.find("\"source\": \"  Synthetic sweep text.\"") == std::string::npos &&
+              visibleRaw.find("\"translation\": \"Sichtbar\"") != std::string::npos &&
+              visibleRaw.find("\"where\": \"map 11 event 1 page 1\"") != std::string::npos,
+          "translation: visible-text row moves to the game source and keeps its translation");
+    check(visibleReport.total == 7 && visibleReport.added == 5 &&
+              visibleReport.translated == 2 && visibleReport.obsolete == 0,
+          "translation: visible-text row is not obsolete or new");
+
     // Surrogate pairs become UTF-8, and a duplicate row with an empty
     // translation takes the text from the later row instead of losing it.
     const std::string surrogate =

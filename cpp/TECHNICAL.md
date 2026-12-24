@@ -283,34 +283,45 @@ mark. It skips rows with `"obsolete": true` and rows with an empty
 `translation`; for duplicate `source` strings the first non-empty translation
 wins. The lookup uses the exact `source` text before message codes and the
 player name are expanded, so translations may keep codes such as `\N[1]` and
-`\V[5]`. Title labels are translated on the title screen, Show Text lines on
-the map and in the headless tools, and Show Choices labels in the choice
-window. Whiteout prints the loaded file at startup (and `rmvx --info` shows
-its status). A missing or malformed file prints a warning, sets no
-translation table, and shows the original text; it never stops the game or
-fails `rmvx`. `--diagnose` prints the translation status.
+`\V[5]`. If no exact row matches, Whiteout tries the visible text: message
+codes (`\C[1]`, `\|`, `\V[5]`, ...) are dropped and runs of spaces count as
+one, with the ends trimmed. A hand-written row can therefore use the plain
+line text without message codes or centring spaces; an exact `source` row
+always wins. Lines with `\V[n]`, `\N[n]` or `\G` show values, so their rows
+must keep those codes. Title labels are translated on the title screen, Show
+Text lines on the map and in the headless tools, and Show Choices labels in
+the choice window. Whiteout prints the loaded file at startup (and
+`rmvx --info` shows its status). A missing or malformed file prints a
+warning, sets no translation table, and shows the original text; it never
+stops the game or fails `rmvx`. `--diagnose` prints the translation status.
 `rmvx --no-translation`, the sweep, the JSON generator, the golden test
 runner and `parity` ignore the language option, so their output and traces
 stay comparable with the original game.
 
-A Show Text line that a translation replaces wraps to the window text width:
-512 px, or 400 px when the message has a face (shared constants
-`kMessageTextWidth` and `kMessageFaceTextWidth` in `game/message_text.h`). The
-windowed client measures with the loaded font; the headless tools and tests
-use Unifont's 8 px narrow and 16 px wide glyphs. Latin text breaks at a space
-when a word does not fit and splits a word that is wider than the line; CJK
-text breaks between characters. Spaces at a line break are dropped. A `\n` in
-the translation starts a new line, and a line whose source is centred with
-leading spaces stays centred (the translation keeps the centre flag without
-needing the spaces). A line the translation leaves unchanged keeps the
-original one-row layout, so the game without a language option is not
-changed. Four wrapped lines fit on a page; further lines scroll to a new
+When a translation JSON is active (it holds at least one non-empty
+translation), every Show Text line wraps to the window text width: 512 px,
+or 400 px when the message has a face (shared constants `kMessageTextWidth`
+and `kMessageFaceTextWidth` in `game/message_text.h`). This includes lines
+without a row in the translation file. The windowed client measures with the
+loaded font; the headless tools and tests use Unifont's 8 px narrow and 16 px
+wide glyphs. Latin text breaks at a space when a word does not fit and
+splits a word that is wider than the line; CJK text breaks between
+characters. Spaces at a line break are dropped. A `\n` in the translation
+starts a new line, and a line whose source is centred with leading spaces
+stays centred (the translation keeps the centre flag without needing the
+spaces). Four wrapped lines fit on a page; further lines scroll to a new
 page on the action button, matching VX `Window_Message` `MAX_LINE = 4`. The
-typewriter count includes all wrapped lines of the page. A Show Text followed
-by Input Number (command 103) shows all its wrapped pages and opens the
-number window only on the last page. Title labels and choice labels stay on
-one row; a long label is drawn with the 12 px menu font and cut with `..`
-when it still does not fit.
+VX pause sign (the small down arrow) is drawn when a page is complete,
+including a page with more lines after it. The typewriter count includes all
+wrapped lines of the page. A Show Text followed by Input Number (command
+103) shows all its wrapped pages and opens the number window only on the
+last page, below the text; when the last page holds four wrapped lines, the
+number window gets an empty page after it. Show Choices (command 102) opens
+after the last page as well.
+Without an active translation JSON the original one-row layout is
+unchanged, so the game without a language option behaves as before. Title
+labels and choice labels stay on one row; a long label is drawn with the
+12 px menu font and cut with `..` when it still does not fit.
 
 ## Saves, player name and compatibility
 
@@ -508,7 +519,10 @@ events. Repeated strings appear once, at their first place. Run it on a file
 that already holds translations: the old rows and their translations stay in
 order, strings that are no longer in the game are kept and marked
 `"obsolete": true`, and new strings from a game update are appended at the
-end and shown with `[new ...]`. The console list marks them the same way. A
+end and shown with `[new ...]`. A row written with the visible text (no
+message codes or centring spaces) finds its game string and moves to the
+exact `source` text, so its translation stays. The console list marks new
+and old rows the same way. A
 file that is not valid JSON is reported and left unchanged. Missing output
 folders are created, UTF-8 BOM files are accepted, and the generator ignores
 the `Game.ini` language option. Whiteout loads the same JSON format at run
@@ -607,7 +621,9 @@ then recorder/replay parsing and replay verification, bug report contents and
 Transfer Player timing, then map and event index checks, choice cancel, the
 runtime translation loader (`Game.ini` language lookup, missing, broken and
 UTF-8 BOM files, message wrapping and page scrolling, untranslated lines
-left unchanged, wrapped Show Text followed by Input Number, choice labels)
+wrapped while a translation is active, the original one-row layout without
+one, wrapped Show Text followed by Input Number or Show Choices including
+the number page after a full last page, choice labels)
 and player dash speed and the map dash flag. When
 SDL2 is available it also checks the controller mapping through SDL's virtual
 joystick, the Steam virtual gamepad hint, the first-run window size and mode
@@ -659,7 +675,7 @@ src/asset/png_write.* PNG writer for screenshots
 src/render/render.*   tilemap, sprites, windowskin, text (SDL2 renderer)
 src/rpg/rpg.*         game database and file loading
 src/game/game.*       map runtime, events, interpreter
-src/game/message_text.* message text wrapping for long translated lines
+src/game/message_text.* message text wrapping for the translated layout
 src/game/translation.* translation JSON reader and runtime translation table
 src/platform/         SDL2 window, input, audio, crash log, fixed-step clock,
                       game folder search
